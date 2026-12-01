@@ -1,6 +1,8 @@
 {
-  "name": "Ufficio Smash",
+  "name": "Sfascialo",
   "description": "Un videogioco 3D casual e rilassante in stile cozy smasher dove distruggi tutto in un edificio aziendale al tuo ritmo.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

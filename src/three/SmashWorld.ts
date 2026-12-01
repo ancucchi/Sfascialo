@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { CozyAudioEngine } from '../audio/cozyAudio';
 import {
+  computeAimDirection,
   computeCameraOrbitOffset,
   computeCameraRelativeMove,
   getLevelInfo,
@@ -152,6 +153,10 @@ export class SmashWorld {
   private tourTime = 0;
   private cameraYaw = 0;
   private targetCameraYaw = 0;
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private ndcVec = new THREE.Vector2();
+  private rayHitVec = new THREE.Vector3();
 
   private frameId = 0;
   private lastTime = 0;
@@ -611,7 +616,8 @@ export class SmashWorld {
       if (e.button !== 0) return;
       this.audio.initOnGesture();
       this.renderer.domElement.focus();
-      this.triggerDashSmash();
+      const aim = this.aimAtScreenPoint(e.clientX, e.clientY);
+      this.triggerDashSmash(aim?.dirX, aim?.dirZ);
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -744,7 +750,29 @@ export class SmashWorld {
       });
   }
 
-  public triggerDashSmash(): void {
+  private aimAtScreenPoint(
+    clientX: number,
+    clientY: number,
+  ): { dirX: number; dirZ: number; rotY: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    this.ndcVec.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.ndcVec, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, this.rayHitVec);
+    if (!hit) return null;
+    return computeAimDirection(
+      this.saveState.playerPos.x,
+      this.saveState.playerPos.z,
+      hit.x,
+      hit.z,
+    );
+  }
+
+  public triggerDashSmash(overrideDirX?: number, overrideDirZ?: number): void {
     if (this.mode !== 'playing') return;
     if (this.dashCooldown > 0) return;
 
@@ -754,9 +782,34 @@ export class SmashWorld {
     this.squashY = 0.78;
     this.audio.playDashSwoosh();
 
-    const angle = this.playerRig.root.rotation.y;
-    this.dashDirX = Math.sin(angle);
-    this.dashDirZ = Math.cos(angle);
+    if (overrideDirX !== undefined && overrideDirZ !== undefined) {
+      const len = Math.hypot(overrideDirX, overrideDirZ) || 1;
+      this.dashDirX = overrideDirX / len;
+      this.dashDirZ = overrideDirZ / len;
+      const aimAngle = Math.atan2(this.dashDirX, this.dashDirZ);
+      this.saveState.playerRotY = aimAngle;
+      this.playerRig.root.rotation.y = aimAngle;
+    } else {
+      let inputForward = 0;
+      let inputRight = 0;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) inputForward += 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) inputForward -= 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) inputRight -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) inputRight += 1;
+
+      if (inputForward !== 0 || inputRight !== 0) {
+        const rel = computeCameraRelativeMove(inputForward, inputRight, this.cameraYaw);
+        this.dashDirX = rel.moveX;
+        this.dashDirZ = rel.moveZ;
+        const aimAngle = Math.atan2(this.dashDirX, this.dashDirZ);
+        this.saveState.playerRotY = aimAngle;
+        this.playerRig.root.rotation.y = aimAngle;
+      } else {
+        const angle = this.playerRig.root.rotation.y;
+        this.dashDirX = Math.sin(angle);
+        this.dashDirZ = Math.cos(angle);
+      }
+    }
 
     this.smashRing.visible = true;
     this.smashRing.position.set(this.saveState.playerPos.x, 0.04, this.saveState.playerPos.z);

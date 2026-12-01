@@ -328,6 +328,25 @@ export function computeCameraRelativeMove(
   };
 }
 
+export function computeAimDirection(
+  fromX: number,
+  fromZ: number,
+  targetX: number,
+  targetZ: number,
+): { dirX: number; dirZ: number; rotY: number } | null {
+  const dx = targetX - fromX;
+  const dz = targetZ - fromZ;
+  const len = Math.hypot(dx, dz);
+  if (len <= 0.12) return null;
+  const dirX = dx / len;
+  const dirZ = dz / len;
+  return {
+    dirX,
+    dirZ,
+    rotY: Math.atan2(dirX, dirZ),
+  };
+}
+
 export function buildHudSnapshot(state: SaveState, graph: WorldGraph): GameHudSnapshot {
   const levelInfo = getLevelInfo(state.powerLevel);
   const { ratio, xpToNext } = getLevelProgressRatio(state.xp);

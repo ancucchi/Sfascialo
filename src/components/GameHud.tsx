@@ -2,6 +2,7 @@ import React from 'react';
 import { Volume2, VolumeX, Music, Pause, Lock, Sparkles, Map as MapIcon } from 'lucide-react';
 import type { GameHudSnapshot } from '../game/types';
 import type { FloatingCue } from '../three/SmashWorld';
+import { CreditFooter } from './CreditFooter';
 
 interface GameHudProps {
   hud: GameHudSnapshot;
@@ -237,6 +238,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div className="text-[11px] font-medium text-slate-700/80 text-center">
           WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · Spazio / Click Scatta · G Mappa · Esc Pausa
         </div>
+        <CreditFooter className="pointer-events-auto justify-center" />
       </div>
     </div>
   );

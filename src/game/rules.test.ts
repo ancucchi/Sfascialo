@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canSmashProp,
+  computeAimDirection,
   computeCameraOrbitOffset,
   computeCameraRelativeMove,
   createInitialSaveState,
@@ -13,6 +14,7 @@ import {
   serializeSaveState,
   wallsToAABBs,
 } from './rules';
+import { APP_VERSION } from './version';
 import {
   ROOM_HALF,
   ROOM_SIZE,
@@ -146,4 +148,12 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   // Rotate view left 90 deg (Q -> yaw = +PI/2): camera sits at +X looking West (-X); W moves -X
   const mLeftW = computeCameraRelativeMove(1, 0, Math.PI / 2);
   assert.ok(Math.abs(mLeftW.moveX - -1) < 1e-6 && Math.abs(mLeftW.moveZ) < 1e-6);
+
+  // Pointer aim direction & version check
+  const aimEast = computeAimDirection(0, 0, 5, 0);
+  assert.ok(aimEast);
+  assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
+  assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
+  assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
+  assert.equal(APP_VERSION, '1.3');
 });

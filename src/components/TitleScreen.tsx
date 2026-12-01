@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import type { GameHudSnapshot } from '../game/types';
+import { CreditFooter } from './CreditFooter';
 
 interface TitleScreenProps {
   hasSave: boolean;
@@ -43,7 +44,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <svg
             viewBox="0 0 420 96"
             className="w-full max-w-[390px] h-auto"
-            aria-label="Ufficio Smash"
+            aria-label="Sfascialo"
             role="img"
           >
             <g transform="translate(4, 8)">
@@ -74,7 +75,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               fontSize="38"
               letterSpacing="-0.8"
             >
-              Ufficio Smash
+              Sfascialo
             </text>
             <text
               x="78"
@@ -142,9 +143,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         )}
       </div>
 
-      {/* Single flat borderless control hint in bottom safe margin */}
-      <div className="text-xs font-medium text-slate-600 tracking-wide">
-        WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · Spazio / Click Scatta · G Mappa · Esc Pausa
+      {/* Single flat borderless control hint & italic credit footer in bottom safe margin */}
+      <div className="flex flex-col gap-1 pointer-events-auto">
+        <div className="text-xs font-medium text-slate-600 tracking-wide">
+          WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · Spazio / Click Scatta · G Mappa · Esc Pausa
+        </div>
+        <CreditFooter />
       </div>
     </div>
   );
