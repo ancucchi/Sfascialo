@@ -1,4 +1,4 @@
-import { mulberry32, pick, randInt, randRange } from './prng';
+import { mulberry32, pick, randRange } from './prng';
 import type {
   CardinalDir,
   PropDefinition,
@@ -173,19 +173,19 @@ interface PropSpec {
 
 export const PROP_SPECS: Record<PropKind, PropSpec> = {
   // Tier 1
-  mug: { label: 'Tazza di Caffè', tier: 1, xp: 14, material: 'ceramic', radius: 0.25, halfW: 0.16, halfD: 0.16, height: 0.24, solid: false, colorHex: '#f97316', accentHex: '#fef3c7', debrisCount: 7 },
-  papers: { label: 'Pila di Fogli', tier: 1, xp: 12, material: 'paper', radius: 0.34, halfW: 0.24, halfD: 0.2, height: 0.16, solid: false, colorHex: '#f8fafc', accentHex: '#fde047', debrisCount: 8 },
-  keyboard: { label: 'Tastiera', tier: 1, xp: 15, material: 'plastic', radius: 0.34, halfW: 0.28, halfD: 0.14, height: 0.08, solid: false, colorHex: '#334155', accentHex: '#e2e8f0', debrisCount: 9 },
-  mouse: { label: 'Mouse Wireless', tier: 1, xp: 12, material: 'plastic', radius: 0.22, halfW: 0.12, halfD: 0.14, height: 0.08, solid: false, colorHex: '#475569', accentHex: '#38bdf8', debrisCount: 5 },
-  small_plant: { label: 'Piantina in Vaso', tier: 1, xp: 16, material: 'plant', radius: 0.3, halfW: 0.22, halfD: 0.22, height: 0.48, solid: false, colorHex: '#4d7c0f', accentHex: '#d97706', debrisCount: 8 },
-  pen_holder: { label: 'Portapenne', tier: 1, xp: 12, material: 'plastic', radius: 0.24, halfW: 0.14, halfD: 0.14, height: 0.22, solid: false, colorHex: '#0ea5e9', accentHex: '#facc15', debrisCount: 7 },
+  mug: { label: 'Tazza di Caffè', tier: 1, xp: 16, material: 'ceramic', radius: 0.34, halfW: 0.24, halfD: 0.24, height: 0.4, solid: false, colorHex: '#f97316', accentHex: '#fef3c7', debrisCount: 8 },
+  papers: { label: 'Pila di Faldoni', tier: 1, xp: 16, material: 'paper', radius: 0.42, halfW: 0.32, halfD: 0.28, height: 0.42, solid: false, colorHex: '#f8fafc', accentHex: '#38bdf8', debrisCount: 9 },
+  keyboard: { label: 'Tastiera', tier: 1, xp: 16, material: 'plastic', radius: 0.44, halfW: 0.38, halfD: 0.2, height: 0.12, solid: false, colorHex: '#334155', accentHex: '#e2e8f0', debrisCount: 9 },
+  mouse: { label: 'Mouse Wireless', tier: 1, xp: 14, material: 'plastic', radius: 0.28, halfW: 0.18, halfD: 0.22, height: 0.14, solid: false, colorHex: '#475569', accentHex: '#38bdf8', debrisCount: 6 },
+  small_plant: { label: 'Pianta in Vaso', tier: 1, xp: 20, material: 'plant', radius: 0.48, halfW: 0.34, halfD: 0.34, height: 0.85, solid: false, colorHex: '#4d7c0f', accentHex: '#d97706', debrisCount: 10 },
+  pen_holder: { label: 'Portapenne', tier: 1, xp: 15, material: 'plastic', radius: 0.32, halfW: 0.2, halfD: 0.2, height: 0.42, solid: false, colorHex: '#0ea5e9', accentHex: '#facc15', debrisCount: 8 },
+  cardboard_box: { label: 'Scatolone Archivi', tier: 1, xp: 22, material: 'paper', radius: 0.56, halfW: 0.44, halfD: 0.44, height: 0.64, solid: true, colorHex: '#d4a373', accentHex: '#fef3c7', debrisCount: 12 },
 
   // Tier 2
-  plate_stack: { label: 'Pila di Piatti', tier: 2, xp: 26, material: 'ceramic', radius: 0.32, halfW: 0.22, halfD: 0.22, height: 0.26, solid: false, colorHex: '#f8fafc', accentHex: '#38bdf8', debrisCount: 9 },
-  lamp: { label: 'Lampada da Terra', tier: 2, xp: 28, material: 'glass', radius: 0.36, halfW: 0.26, halfD: 0.26, height: 1.35, solid: true, colorHex: '#fbbf24', accentHex: '#334155', debrisCount: 10 },
-  trash_bin: { label: 'Cestino Ufficio', tier: 2, xp: 26, material: 'metal', radius: 0.35, halfW: 0.26, halfD: 0.26, height: 0.52, solid: true, colorHex: '#64748b', accentHex: '#cbd5e1', debrisCount: 9 },
-  cardboard_box: { label: 'Scatolone Archivi', tier: 2, xp: 28, material: 'paper', radius: 0.48, halfW: 0.38, halfD: 0.38, height: 0.54, solid: true, colorHex: '#d4a373', accentHex: '#fef3c7', debrisCount: 11 },
-  stool: { label: 'Sgabello Alto', tier: 2, xp: 28, material: 'wood', radius: 0.36, halfW: 0.24, halfD: 0.24, height: 0.72, solid: true, colorHex: '#f97316', accentHex: '#334155', debrisCount: 9 },
+  plate_stack: { label: 'Pila di Piatti', tier: 2, xp: 28, material: 'ceramic', radius: 0.4, halfW: 0.3, halfD: 0.3, height: 0.36, solid: false, colorHex: '#f8fafc', accentHex: '#38bdf8', debrisCount: 10 },
+  lamp: { label: 'Lampada da Terra', tier: 2, xp: 30, material: 'glass', radius: 0.38, halfW: 0.28, halfD: 0.28, height: 1.35, solid: true, colorHex: '#fbbf24', accentHex: '#334155', debrisCount: 10 },
+  trash_bin: { label: 'Cestino Ufficio', tier: 2, xp: 28, material: 'metal', radius: 0.36, halfW: 0.28, halfD: 0.28, height: 0.54, solid: true, colorHex: '#64748b', accentHex: '#cbd5e1', debrisCount: 9 },
+  stool: { label: 'Sgabello Alto', tier: 2, xp: 30, material: 'wood', radius: 0.38, halfW: 0.26, halfD: 0.26, height: 0.72, solid: true, colorHex: '#f97316', accentHex: '#334155', debrisCount: 9 },
 
   // Tier 3
   office_chair: { label: 'Sedia Girevole', tier: 3, xp: 48, material: 'plastic', radius: 0.55, halfW: 0.42, halfD: 0.42, height: 1.05, solid: true, colorHex: '#3b82f6', accentHex: '#1e293b', debrisCount: 11 },
@@ -372,233 +372,424 @@ export function computeRoomWalls(room: RoomCell): WallSegment[] {
 }
 
 /**
- * Populate strictly inside the 4 safe quadrants of a 20x20 room
- * (|lx| in [3.2..7.8], |lz| in [3.2..7.8]) + tiny non-solid Tier 1 items along aisles,
- * so doorways and cross-room walkways are ALWAYS 100% unobstructed!
+ * Populate rooms richly with medium & large props in quadrants, wall bays, and central rugs,
+ * while strictly keeping doorway thresholds and walkable lanes unobstructed and omitting tiny floor specks.
  */
 function populateRoomProps(room: RoomCell, worldSeed: number): PropDefinition[] {
   const rng = mulberry32((worldSeed ^ ((room.index + 1) * 2654435761)) >>> 0);
   const cx = room.gx * ROOM_SIZE;
   const cz = room.gz * ROOM_SIZE;
   const props: PropDefinition[] = [];
+  const placedFloorBoxes: { lx: number; lz: number; hw: number; hd: number; solid: boolean }[] = [];
   let seq = 0;
   const nextId = (tag: string) => `r${room.index}_${tag}_${seq++}`;
 
-  const quadrants: [number, number][] = [
-    [-5.6, -5.6],
-    [5.6, -5.6],
-    [-5.6, 5.6],
-    [5.6, 5.6],
-  ];
+  const isDoorwayZone = (lx: number, lz: number, hw: number, hd: number): boolean => {
+    // Keep 5.6m doorway channels near outer walls completely clear of furniture
+    if (Math.abs(lx) - hw < 2.85 && Math.abs(lz) + hd > 6.4) return true;
+    if (Math.abs(lz) - hd < 2.85 && Math.abs(lx) + hw > 6.4) return true;
+    // Keep within room walls
+    if (Math.abs(lx) + hw > 9.1 || Math.abs(lz) + hd > 9.1) return true;
+    // Keep Room 0 spawn (-4.5, 0) clear
+    if (room.index === 0 && Math.hypot(lx - -4.5, lz) < 2.2 + Math.max(hw, hd)) return true;
+    return false;
+  };
 
-  // Helper to place a desk + desktop clutter inside a quadrant
+  const placeProp = (
+    kind: PropKind,
+    lx: number,
+    y: number,
+    lz: number,
+    rotY = 0,
+    overrides: Partial<PropDefinition> = {},
+    strictCollision = true,
+  ): boolean => {
+    const spec = PROP_SPECS[kind];
+    const cos = Math.abs(Math.cos(rotY));
+    const sin = Math.abs(Math.sin(rotY));
+    const hw = spec.halfW * cos + spec.halfD * sin;
+    const hd = spec.halfW * sin + spec.halfD * cos;
+
+    if (y === 0) {
+      if (isDoorwayZone(lx, lz, hw, hd)) return false;
+      if (strictCollision) {
+        const pad = spec.solid ? 0.38 : 0.25;
+        for (const box of placedFloorBoxes) {
+          if (!box.solid && !spec.solid) continue;
+          if (Math.abs(lx - box.lx) < hw + box.hw + pad && Math.abs(lz - box.lz) < hd + box.hd + pad) {
+            return false;
+          }
+        }
+      }
+      placedFloorBoxes.push({ lx, lz, hw, hd, solid: spec.solid });
+    }
+
+    props.push(makeProp(nextId(kind), kind, room.index, cx + lx, y, cz + lz, rotY, overrides));
+    return true;
+  };
+
   const addWorkstation = (qx: number, qz: number, rotY = 0) => {
-    props.push(makeProp(nextId('desk'), 'desk', room.index, cx + qx, 0, cz + qz, rotY));
-    props.push(makeProp(nextId('mon'), 'monitor', room.index, cx + qx, 0.78, cz + qz - 0.2, rotY));
-    props.push(makeProp(nextId('kb'), 'keyboard', room.index, cx + qx, 0.78, cz + qz + 0.18, rotY));
-    props.push(makeProp(nextId('ms'), 'mouse', room.index, cx + qx + 0.42, 0.78, cz + qz + 0.18, rotY));
-    props.push(
-      makeProp(nextId('mug'), 'mug', room.index, cx + qx - 0.58, 0.78, cz + qz + 0.15, rotY, {
-        colorHex: pick(rng, ACCENT_PALETTE),
-      }),
+    if (!placeProp('desk', qx, 0, qz, rotY)) return;
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    const rx = (dx: number, dz: number) => qx + dx * cos + dz * sin;
+    const rz = (dx: number, dz: number) => qz - dx * sin + dz * cos;
+
+    placeProp('monitor', rx(0, -0.2), 0.78, rz(0, -0.2), rotY, {}, false);
+    placeProp('keyboard', rx(0, 0.2), 0.78, rz(0, 0.2), rotY, {}, false);
+    placeProp(
+      'mug',
+      rx(-0.62, 0.14),
+      0.78,
+      rz(-0.62, 0.14),
+      rotY,
+      { colorHex: pick(rng, ACCENT_PALETTE) },
+      false,
     );
-    props.push(makeProp(nextId('pap'), 'papers', room.index, cx + qx + 0.62, 0.78, cz + qz - 0.15, rotY + 0.2));
-    props.push(
-      makeProp(nextId('ch'), 'office_chair', room.index, cx + qx, 0, cz + qz + 1.25, rotY + Math.PI, {
-        colorHex: pick(rng, ACCENT_PALETTE),
-      }),
+    placeProp(
+      'papers',
+      rx(0.6, -0.14),
+      0.78,
+      rz(0.6, -0.14),
+      rotY + 0.15,
+      { accentHex: pick(rng, ACCENT_PALETTE) },
+      false,
+    );
+    placeProp(
+      'office_chair',
+      rx(0, 1.32),
+      0,
+      rz(0, 1.32),
+      rotY + Math.PI,
+      { colorHex: pick(rng, ACCENT_PALETTE) },
     );
   };
 
-  // Helper to sprinkle non-solid Tier 1 collectibles safely along walkways
-  const sprinkleTier1 = (count: number) => {
-    const kinds: PropKind[] = ['mug', 'papers', 'small_plant', 'pen_holder', 'keyboard', 'mouse'];
-    for (let i = 0; i < count; i++) {
-      const k = pick(rng, kinds);
-      let lx = randRange(rng, -7.2, 7.2);
-      let lz = randRange(rng, -7.2, 7.2);
-      // Keep spawn point in Room 0 clear
-      if (room.index === 0 && Math.hypot(lx - -4.5, lz) < 1.8) {
-        lx = 1.5;
-        lz = randRange(rng, -2.0, 2.0);
-      }
-      // Keep clear of doorway seams
-      if (Math.abs(lx) > 7.8 || Math.abs(lz) > 7.8) continue;
-      props.push(
-        makeProp(nextId(k), k, room.index, cx + lx, 0, cz + lz, randRange(rng, 0, Math.PI * 2), {
-          colorHex: k === 'mug' || k === 'pen_holder' ? pick(rng, ACCENT_PALETTE) : PROP_SPECS[k].colorHex,
-        }),
-      );
+  // Fill remaining floor space ONLY with chunky, visible Tier 1-2 items (plants, boxes, binder stacks, bins, stools)
+  const sprinkleFloorChunky = (count: number) => {
+    const floorKinds: PropKind[] = ['small_plant', 'cardboard_box', 'papers', 'trash_bin', 'stool'];
+    let placed = 0;
+    let attempts = 0;
+    while (placed < count && attempts < count * 5) {
+      attempts++;
+      const k = pick(rng, floorKinds);
+      const lx = randRange(rng, -8.2, 8.2);
+      const lz = randRange(rng, -8.2, 8.2);
+      const ok = placeProp(k, lx, 0, lz, randRange(rng, 0, Math.PI * 2), {
+        accentHex: k === 'papers' ? pick(rng, ACCENT_PALETTE) : PROP_SPECS[k].accentHex,
+        colorHex: k === 'stool' ? pick(rng, ACCENT_PALETTE) : PROP_SPECS[k].colorHex,
+      });
+      if (ok) placed++;
     }
   };
 
   switch (room.theme) {
     case 'ufficio_base': {
-      addWorkstation(-5.5, -5.5, 0);
-      addWorkstation(5.5, -5.5, 0);
-      props.push(makeProp(nextId('pr'), 'printer', room.index, cx + 5.5, 0, cz + 5.2, -Math.PI / 2));
-      props.push(makeProp(nextId('bk'), 'bookcase', room.index, cx - 5.8, 0, cz + 6.4, 0));
-      props.push(makeProp(nextId('bin1'), 'trash_bin', room.index, cx - 3.6, 0, cz + 5.8, 0));
-      props.push(makeProp(nextId('lamp'), 'lamp', room.index, cx + 7.2, 0, cz + 6.4, 0));
-      // Extra Tier 1 items for lively opening room
-      props.push(makeProp(nextId('p1'), 'small_plant', room.index, cx - 1.5, 0, cz - 1.8, 0));
-      props.push(makeProp(nextId('p2'), 'small_plant', room.index, cx - 1.5, 0, cz + 1.8, 0.4));
-      props.push(makeProp(nextId('pap1'), 'papers', room.index, cx + 1.2, 0, cz - 1.2, 0.2));
-      props.push(makeProp(nextId('mug1'), 'mug', room.index, cx + 1.6, 0, cz + 1.4, 0, { colorHex: '#ec4899' }));
-      sprinkleTier1(10);
+      addWorkstation(-6.3, -6.4, 0);
+      addWorkstation(6.3, -6.4, 0);
+      addWorkstation(-6.3, 6.4, Math.PI);
+      addWorkstation(6.3, 6.4, Math.PI);
+      // Center break island (right of spawn)
+      placeProp('sofa', 0.8, 0, 0, Math.PI / 2, { colorHex: '#e07a5f' });
+      placeProp('lamp', 0.8, 0, -2.0, 0);
+      placeProp('small_plant', 0.8, 0, 2.0, 0);
+      // Inner-quadrant medium props
+      placeProp('printer', -3.7, 0, -4.0, Math.PI / 4);
+      placeProp('printer', 3.7, 0, 4.0, -Math.PI * 0.75);
+      placeProp('bookcase', -3.9, 0, 8.2, Math.PI);
+      placeProp('bookcase', 3.9, 0, -8.2, 0);
+      placeProp('trash_bin', -3.8, 0, -6.4, 0);
+      placeProp('trash_bin', 3.8, 0, 6.4, 0);
+      placeProp('lamp', -8.0, 0, -4.0, 0);
+      placeProp('lamp', 8.0, 0, 4.0, 0);
+      placeProp('cardboard_box', -3.6, 0, 4.0, 0.2);
+      placeProp('cardboard_box', 3.6, 0, -4.0, -0.3);
+      placeProp('stool', -1.8, 0, -3.2, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('stool', 2.6, 0, 1.8, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      sprinkleFloorChunky(7);
       break;
     }
     case 'open_space': {
-      const wsCount = randInt(rng, 2, 4);
-      for (let i = 0; i < wsCount; i++) {
-        const [qx, qz] = quadrants[i];
-        addWorkstation(qx, qz, qz > 0 ? Math.PI : 0);
-      }
-      if (wsCount < 4) {
-        props.push(makeProp(nextId('pr'), 'printer', room.index, cx + 5.6, 0, cz + 5.5, 0));
-        props.push(makeProp(nextId('wb'), 'whiteboard', room.index, cx + 6.4, 0, cz + 3.8, Math.PI / 4));
-      }
-      props.push(makeProp(nextId('bin'), 'trash_bin', room.index, cx - 3.4, 0, cz - 3.4, 0));
-      sprinkleTier1(9);
+      addWorkstation(-6.4, -6.4, 0);
+      addWorkstation(6.4, -6.4, 0);
+      addWorkstation(-6.4, 6.4, Math.PI);
+      addWorkstation(6.4, 6.4, Math.PI);
+      // Center collaboration table
+      placeProp('long_table', 0, 0, 0, 0, { colorHex: '#d4a373' });
+      placeProp('projector', 0, 0.78, 0, 0, {}, false);
+      placeProp('papers', -1.2, 0.78, 0.1, 0.2, {}, false);
+      placeProp('office_chair', -1.1, 0, -1.5, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('office_chair', 1.1, 0, 1.5, Math.PI, { colorHex: pick(rng, ACCENT_PALETTE) });
+      // Dense office equipment
+      placeProp('printer', -3.8, 0, -4.0, 0);
+      placeProp('printer', 3.8, 0, 4.0, Math.PI);
+      placeProp('whiteboard', -3.8, 0, 4.2, Math.PI / 4);
+      placeProp('whiteboard', 3.8, 0, -4.2, -Math.PI / 4);
+      placeProp('bookcase', -4.2, 0, -8.3, 0);
+      placeProp('bookcase', 4.2, 0, 8.3, Math.PI);
+      placeProp('phone_booth', 7.8, 0, -3.8, -Math.PI / 2);
+      placeProp('trash_bin', -8.0, 0, 3.8, 0);
+      placeProp('trash_bin', 3.8, 0, -6.2, 0);
+      placeProp('lamp', -3.8, 0, -6.2, 0);
+      placeProp('lamp', 8.0, 0, 3.8, 0);
+      sprinkleFloorChunky(8);
       break;
     }
     case 'sala_riunioni': {
-      props.push(makeProp(nextId('lt'), 'long_table', room.index, cx - 5.0, 0, cz - 5.2, 0));
-      props.push(makeProp(nextId('proj'), 'projector', room.index, cx - 5.0, 0.78, cz - 5.2, 0));
-      props.push(makeProp(nextId('pap'), 'papers', room.index, cx - 6.0, 0.78, cz - 5.0, 0.2));
-      props.push(makeProp(nextId('mug'), 'mug', room.index, cx - 4.0, 0.78, cz - 5.3, 0));
-      props.push(makeProp(nextId('wb1'), 'whiteboard', room.index, cx + 5.6, 0, cz - 5.8, -0.3));
-      props.push(makeProp(nextId('wb2'), 'whiteboard', room.index, cx + 5.6, 0, cz + 5.6, 0.4));
-      props.push(makeProp(nextId('ch1'), 'office_chair', room.index, cx - 5.8, 0, cz - 3.6, Math.PI));
-      props.push(makeProp(nextId('ch2'), 'office_chair', room.index, cx - 4.2, 0, cz - 3.6, Math.PI));
-      props.push(makeProp(nextId('bk'), 'bookcase', room.index, cx - 5.6, 0, cz + 6.2, 0));
-      props.push(makeProp(nextId('lamp'), 'lamp', room.index, cx - 3.6, 0, cz + 5.8, 0));
-      sprinkleTier1(8);
+      // Grand center meeting table
+      placeProp('long_table', 0, 0, 0, 0);
+      placeProp('projector', 0, 0.78, 0, 0, {}, false);
+      placeProp('papers', -1.3, 0.78, 0.1, 0.2, {}, false);
+      placeProp('plate_stack', 1.3, 0.78, -0.1, 0, {}, false);
+      placeProp('office_chair', -1.2, 0, -1.5, 0, { colorHex: '#0284c7' });
+      placeProp('office_chair', 1.2, 0, -1.5, 0, { colorHex: '#0284c7' });
+      placeProp('office_chair', -1.2, 0, 1.5, Math.PI, { colorHex: '#0284c7' });
+      placeProp('office_chair', 1.2, 0, 1.5, Math.PI, { colorHex: '#0284c7' });
+      // Quadrant breakout areas
+      placeProp('long_table', -5.8, 0, -5.8, 0);
+      placeProp('office_chair', -6.8, 0, -4.3, Math.PI);
+      placeProp('office_chair', -4.8, 0, -4.3, Math.PI);
+      placeProp('sofa', 5.8, 0, -5.8, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('phone_booth', 6.2, 0, 5.8, -Math.PI / 2);
+      addWorkstation(-6.0, 6.2, Math.PI);
+      placeProp('whiteboard', -4.0, 0, -3.8, 0.4);
+      placeProp('whiteboard', 4.0, 0, 3.8, -0.4);
+      placeProp('whiteboard', 7.8, 0, -3.6, Math.PI / 2);
+      placeProp('bookcase', -4.2, 0, -8.2, 0);
+      placeProp('bookcase', 4.2, 0, 8.2, Math.PI);
+      placeProp('lamp', -8.0, 0, -3.8, 0);
+      placeProp('lamp', 3.8, 0, -6.2, 0);
+      placeProp('trash_bin', -3.6, 0, 3.8, 0);
+      sprinkleFloorChunky(7);
       break;
     }
     case 'area_relax': {
-      props.push(makeProp(nextId('sf1'), 'sofa', room.index, cx - 5.5, 0, cz - 5.2, 0, { colorHex: pick(rng, ACCENT_PALETTE) }));
-      props.push(makeProp(nextId('sf2'), 'sofa', room.index, cx + 5.5, 0, cz - 5.2, 0, { colorHex: pick(rng, ACCENT_PALETTE) }));
-      props.push(makeProp(nextId('fs'), 'foosball', room.index, cx - 5.4, 0, cz + 5.4, 0));
-      props.push(makeProp(nextId('vm'), 'vending_machine', room.index, cx + 6.2, 0, cz + 5.8, 0, { colorHex: pick(rng, ACCENT_PALETTE) }));
-      props.push(makeProp(nextId('cm'), 'coffee_machine', room.index, cx + 4.4, 0, cz + 5.6, 0));
-      props.push(makeProp(nextId('lamp'), 'lamp', room.index, cx - 7.2, 0, cz - 3.6, 0));
-      props.push(makeProp(nextId('st'), 'stool', room.index, cx + 4.5, 0, cz + 4.0, 0));
-      sprinkleTier1(8);
+      // Center games zone
+      placeProp('foosball', 0, 0, -0.5, 0);
+      placeProp('stool', -1.8, 0, -0.5, 0, { colorHex: '#f97316' });
+      placeProp('stool', 1.8, 0, -0.5, 0, { colorHex: '#0ea5e9' });
+      placeProp('small_plant', 0, 0, 1.6, 0);
+      // Quadrant lounges & snack bars
+      placeProp('sofa', -6.0, 0, -5.8, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('sofa', 6.0, 0, -5.8, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('sofa', -6.0, 0, 5.8, Math.PI, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('foosball', -5.6, 0, -3.5, Math.PI / 2);
+      placeProp('vending_machine', 7.4, 0, 6.0, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('vending_machine', 5.2, 0, 6.0, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('bar_counter', 5.6, 0, -3.6, 0);
+      placeProp('coffee_machine', 5.6, 1.05, -3.6, 0, {}, false);
+      placeProp('bookcase', -4.0, 0, 8.2, Math.PI);
+      placeProp('lamp', -8.0, 0, -3.8, 0);
+      placeProp('lamp', 3.8, 0, -6.2, 0);
+      placeProp('lamp', 8.0, 0, 3.8, 0);
+      placeProp('trash_bin', 3.6, 0, 5.8, 0);
+      placeProp('trash_bin', -3.6, 0, 3.8, 0);
+      sprinkleFloorChunky(8);
       break;
     }
     case 'mensa': {
-      props.push(makeProp(nextId('bar'), 'bar_counter', room.index, cx - 5.2, 0, cz - 5.6, 0));
-      props.push(makeProp(nextId('cm'), 'coffee_machine', room.index, cx - 6.0, 1.05, cz - 5.6, 0));
-      props.push(makeProp(nextId('pl1'), 'plate_stack', room.index, cx - 4.4, 1.05, cz - 5.5, 0));
-      props.push(makeProp(nextId('fr1'), 'fridge', room.index, cx + 6.2, 0, cz - 6.0, 0));
-      props.push(makeProp(nextId('fr2'), 'fridge', room.index, cx + 4.4, 0, cz - 6.0, 0, { colorHex: '#bae6fd' }));
-      props.push(makeProp(nextId('tbl'), 'long_table', room.index, cx - 5.2, 0, cz + 5.2, 0, { colorHex: '#e2e8f0' }));
-      props.push(makeProp(nextId('pl2'), 'plate_stack', room.index, cx - 5.2, 0.78, cz + 5.2, 0));
-      props.push(makeProp(nextId('dc1'), 'dining_chair', room.index, cx - 6.1, 0, cz + 3.8, 0));
-      props.push(makeProp(nextId('dc2'), 'dining_chair', room.index, cx - 4.3, 0, cz + 3.8, 0));
-      props.push(makeProp(nextId('vm'), 'vending_machine', room.index, cx + 5.8, 0, cz + 5.8, 0, { colorHex: '#ec4899' }));
-      props.push(makeProp(nextId('st'), 'stool', room.index, cx + 4.0, 0, cz + 5.0, 0));
-      sprinkleTier1(8);
+      // Center communal dining table
+      placeProp('long_table', 0, 0, 0, 0, { colorHex: '#e2e8f0' });
+      placeProp('plate_stack', -0.9, 0.78, 0, 0, {}, false);
+      placeProp('plate_stack', 0.9, 0.78, 0, 0, {}, false);
+      placeProp('dining_chair', -1.2, 0, -1.4, 0);
+      placeProp('dining_chair', 1.2, 0, -1.4, 0);
+      placeProp('dining_chair', -1.2, 0, 1.4, Math.PI);
+      placeProp('dining_chair', 1.2, 0, 1.4, Math.PI);
+      // Quadrant bar & dining clusters
+      placeProp('bar_counter', -5.6, 0, -6.2, 0);
+      placeProp('coffee_machine', -6.4, 1.05, -6.2, 0, {}, false);
+      placeProp('plate_stack', -4.8, 1.05, -6.1, 0, {}, false);
+      placeProp('bar_counter', 5.6, 0, -6.2, 0, { colorHex: '#0284c7' });
+      placeProp('coffee_machine', 5.6, 1.05, -6.2, 0, {}, false);
+      placeProp('fridge', 7.4, 0, 5.8, 0);
+      placeProp('fridge', 5.4, 0, 5.8, 0, { colorHex: '#bae6fd' });
+      placeProp('fridge', -7.6, 0, 3.8, Math.PI / 2, { colorHex: '#fecdd3' });
+      placeProp('long_table', -5.6, 0, 5.8, 0, { colorHex: '#e2e8f0' });
+      placeProp('plate_stack', -5.6, 0.78, 5.8, 0, {}, false);
+      placeProp('dining_chair', -6.6, 0, 4.3, 0);
+      placeProp('dining_chair', -4.6, 0, 4.3, 0);
+      placeProp('vending_machine', 3.8, 0, 3.8, 0, { colorHex: '#ec4899' });
+      placeProp('stool', -5.6, 0, -4.4, 0, { colorHex: '#f97316' });
+      placeProp('stool', 5.6, 0, -4.4, 0, { colorHex: '#10b981' });
+      placeProp('trash_bin', -3.6, 0, -4.0, 0);
+      placeProp('trash_bin', 3.6, 0, 6.2, 0);
+      sprinkleFloorChunky(7);
       break;
     }
     case 'archivio': {
-      props.push(makeProp(nextId('bk1'), 'bookcase', room.index, cx - 5.8, 0, cz - 6.0, 0));
-      props.push(makeProp(nextId('bk2'), 'bookcase', room.index, cx + 5.8, 0, cz - 6.0, 0));
-      props.push(makeProp(nextId('bk3'), 'bookcase', room.index, cx - 5.8, 0, cz + 6.0, Math.PI));
-      for (let i = 0; i < 4; i++) {
-        props.push(
-          makeProp(
-            nextId('box'),
-            'cardboard_box',
-            room.index,
-            cx + 4.5 + (i % 2) * 1.4,
-            0,
-            cz + 4.5 + Math.floor(i / 2) * 1.4,
-            randRange(rng, -0.3, 0.3),
-          ),
-        );
-      }
-      props.push(makeProp(nextId('bin'), 'trash_bin', room.index, cx - 3.6, 0, cz - 3.8, 0));
-      sprinkleTier1(10);
+      // Center archive rack & box pile
+      placeProp('garage_shelf', 0, 0, -0.7, 0);
+      placeProp('cardboard_box', -0.9, 0, 1.1, 0.15);
+      placeProp('cardboard_box', 0.9, 0, 1.1, -0.2);
+      // Dense library & shelf aisles
+      placeProp('bookcase', -6.8, 0, -6.8, 0);
+      placeProp('bookcase', -4.2, 0, -6.8, 0);
+      placeProp('bookcase', 4.2, 0, -6.8, 0);
+      placeProp('bookcase', 6.8, 0, -6.8, 0);
+      placeProp('bookcase', -6.8, 0, 6.8, Math.PI);
+      placeProp('bookcase', 6.8, 0, 6.8, Math.PI);
+      placeProp('garage_shelf', -6.2, 0, -3.8, 0);
+      placeProp('garage_shelf', 6.2, 0, 3.8, 0);
+      addWorkstation(5.6, -4.0, Math.PI);
+      placeProp('printer', -3.8, 0, 4.2, 0);
+      placeProp('cardboard_box', -4.0, 0, 6.4, 0.25);
+      placeProp('cardboard_box', 4.0, 0, 6.4, -0.2);
+      placeProp('cardboard_box', -7.8, 0, 3.8, 0.1);
+      placeProp('trash_bin', -3.8, 0, -4.0, 0);
+      placeProp('lamp', 8.0, 0, -3.8, 0);
+      sprinkleFloorChunky(9);
       break;
     }
     case 'lab_tech': {
-      props.push(makeProp(nextId('srv1'), 'server_rack', room.index, cx - 6.4, 0, cz - 5.8, 0));
-      props.push(makeProp(nextId('srv2'), 'server_rack', room.index, cx - 4.4, 0, cz - 5.8, 0));
-      props.push(makeProp(nextId('pb'), 'phone_booth', room.index, cx + 5.8, 0, cz - 5.5, 0));
-      addWorkstation(5.5, 5.4, Math.PI);
-      props.push(makeProp(nextId('pr'), 'printer', room.index, cx - 5.6, 0, cz + 5.4, 0));
-      props.push(makeProp(nextId('pil'), 'pillar', room.index, cx - 3.8, 0, cz + 3.8, 0));
-      sprinkleTier1(7);
+      // Center hardware bench
+      placeProp('long_table', 0, 0, 0, 0, { colorHex: '#475569' });
+      placeProp('monitor', -1.0, 0.78, 0, 0, {}, false);
+      placeProp('monitor', 1.0, 0.78, 0, 0, {}, false);
+      placeProp('projector', 0, 0.78, 0, 0, {}, false);
+      placeProp('stool', -1.1, 0, 1.4, 0, { colorHex: '#6366f1' });
+      placeProp('stool', 1.1, 0, 1.4, 0, { colorHex: '#06b6d4' });
+      // Server racks & booths
+      placeProp('server_rack', -7.2, 0, -6.2, 0);
+      placeProp('server_rack', -5.4, 0, -6.2, 0);
+      placeProp('server_rack', -3.6, 0, -6.2, 0);
+      placeProp('server_rack', 7.2, 0, -6.2, 0);
+      placeProp('phone_booth', 5.0, 0, -6.0, 0);
+      placeProp('phone_booth', -6.2, 0, 6.0, Math.PI / 2);
+      addWorkstation(6.0, 6.0, Math.PI);
+      placeProp('safe', -3.8, 0, 4.2, 0);
+      placeProp('printer', 3.8, 0, -3.8, 0);
+      placeProp('pillar', -3.8, 0, -3.8, 0);
+      placeProp('pillar', 3.8, 0, 3.8, 0);
+      placeProp('trash_bin', -8.0, 0, 3.8, 0);
+      placeProp('lamp', 8.0, 0, 3.8, 0);
+      sprinkleFloorChunky(7);
       break;
     }
     case 'palestra': {
-      props.push(makeProp(nextId('tr1'), 'treadmill', room.index, cx - 6.2, 0, cz - 5.4, 0));
-      props.push(makeProp(nextId('tr2'), 'treadmill', room.index, cx - 4.2, 0, cz - 5.4, 0));
-      props.push(makeProp(nextId('bn'), 'bench', room.index, cx + 5.6, 0, cz - 5.4, 0));
-      props.push(makeProp(nextId('trp'), 'trophy', room.index, cx + 5.6, 0, cz + 5.6, 0));
-      props.push(makeProp(nextId('vm'), 'vending_machine', room.index, cx - 5.8, 0, cz + 5.8, 0, { colorHex: '#10b981' }));
-      props.push(makeProp(nextId('st'), 'stool', room.index, cx + 3.8, 0, cz + 4.6, 0));
-      sprinkleTier1(7);
+      // Center trophy podium & bench
+      placeProp('trophy', 0, 0, -0.6, 0);
+      placeProp('bench', 0, 0, 1.3, 0);
+      // Treadmills, benches, vending & weights
+      placeProp('treadmill', -7.0, 0, -5.8, 0);
+      placeProp('treadmill', -5.0, 0, -5.8, 0);
+      placeProp('treadmill', 5.0, 0, -5.8, 0);
+      placeProp('treadmill', 7.0, 0, -5.8, 0);
+      placeProp('bench', -6.0, 0, 5.6, 0);
+      placeProp('bench', 6.0, 0, 5.6, 0);
+      placeProp('vending_machine', -7.4, 0, 3.8, Math.PI / 2, { colorHex: '#10b981' });
+      placeProp('fridge', 7.4, 0, 3.8, -Math.PI / 2, { colorHex: '#38bdf8' });
+      placeProp('trophy', -3.8, 0, -3.8, 0);
+      placeProp('trophy', 3.8, 0, 3.8, 0);
+      placeProp('pillar', 3.8, 0, -3.8, 0);
+      placeProp('pillar', -3.8, 0, 3.8, 0);
+      placeProp('stool', -3.8, 0, 6.2, 0, { colorHex: '#16a34a' });
+      placeProp('stool', 3.8, 0, 6.2, 0, { colorHex: '#16a34a' });
+      placeProp('trash_bin', -3.6, 0, -6.2, 0);
+      placeProp('trash_bin', 3.6, 0, -6.2, 0);
+      sprinkleFloorChunky(7);
       break;
     }
     case 'direzione': {
-      addWorkstation(-5.5, -5.5, 0);
-      props.push(makeProp(nextId('sf'), 'safe', room.index, cx + 6.0, 0, cz - 5.8, 0));
-      props.push(makeProp(nextId('trp'), 'trophy', room.index, cx + 4.0, 0, cz - 5.2, 0));
-      props.push(makeProp(nextId('sofa'), 'sofa', room.index, cx - 5.4, 0, cz + 5.4, Math.PI, { colorHex: '#4f46e5' }));
-      props.push(makeProp(nextId('pil'), 'pillar', room.index, cx + 5.6, 0, cz + 5.6, 0));
-      sprinkleTier1(6);
+      // Center VIP table & trophy
+      placeProp('long_table', 0, 0, 0, 0, { colorHex: '#a47148' });
+      placeProp('trophy', 0, 0.78, 0, 0, {}, false);
+      placeProp('office_chair', -1.2, 0, 1.5, Math.PI, { colorHex: '#d97706' });
+      placeProp('office_chair', 1.2, 0, 1.5, Math.PI, { colorHex: '#d97706' });
+      // VIP desks, safes, sofas & pillars
+      addWorkstation(-6.2, -6.2, 0);
+      addWorkstation(6.2, 6.2, Math.PI);
+      placeProp('safe', 6.4, 0, -6.2, 0);
+      placeProp('safe', 4.2, 0, -6.2, 0);
+      placeProp('sofa', -6.0, 0, 6.0, Math.PI, { colorHex: '#4f46e5' });
+      placeProp('sofa', 6.0, 0, -3.6, 0, { colorHex: '#b45309' });
+      placeProp('bookcase', -4.0, 0, -8.2, 0);
+      placeProp('bookcase', -4.0, 0, 8.2, Math.PI);
+      placeProp('phone_booth', -7.4, 0, 3.8, Math.PI / 2);
+      placeProp('trophy', -3.8, 0, -3.8, 0);
+      placeProp('pillar', 3.8, 0, -3.8, 0);
+      placeProp('pillar', -3.8, 0, 3.8, 0);
+      placeProp('lamp', 8.0, 0, -3.8, 0);
+      placeProp('lamp', -8.0, 0, -3.8, 0);
+      sprinkleFloorChunky(7);
       break;
     }
     case 'auditorium': {
-      props.push(makeProp(nextId('mon'), 'monument', room.index, cx - 5.4, 0, cz - 5.4, 0));
-      props.push(makeProp(nextId('pb'), 'phone_booth', room.index, cx + 5.6, 0, cz - 5.4, 0));
-      props.push(makeProp(nextId('lt'), 'long_table', room.index, cx + 5.2, 0, cz + 5.4, 0));
-      props.push(makeProp(nextId('pil'), 'pillar', room.index, cx - 5.4, 0, cz + 5.4, 0));
-      sprinkleTier1(6);
+      // Center sculpture monument
+      placeProp('monument', 0, 0, 0, 0);
+      placeProp('bench', -2.2, 0, 0, Math.PI / 2);
+      placeProp('bench', 2.2, 0, 0, -Math.PI / 2);
+      // Quadrant stage & seating
+      placeProp('monument', -6.0, 0, -6.0, 0.4);
+      placeProp('phone_booth', 6.2, 0, -6.0, 0);
+      placeProp('phone_booth', -6.2, 0, 6.0, Math.PI / 2);
+      placeProp('long_table', 5.8, 0, 5.8, 0);
+      placeProp('sofa', -3.8, 0, -3.8, 0.3, { colorHex: '#9333ea' });
+      placeProp('sofa', 3.8, 0, -3.8, -0.3, { colorHex: '#6366f1' });
+      placeProp('trophy', 3.8, 0, 3.8, 0);
+      placeProp('pillar', -3.8, 0, 3.8, 0);
+      placeProp('pillar', 7.8, 0, 3.6, 0);
+      placeProp('dining_chair', 4.8, 0, 7.2, Math.PI);
+      placeProp('dining_chair', 6.8, 0, 7.2, Math.PI);
+      placeProp('lamp', -8.0, 0, -3.8, 0);
+      placeProp('lamp', 8.0, 0, -3.8, 0);
+      sprinkleFloorChunky(8);
       break;
     }
     case 'giardino': {
-      props.push(makeProp(nextId('bn1'), 'bench', room.index, cx - 5.5, 0, cz - 5.5, Math.PI / 4));
-      props.push(makeProp(nextId('bn2'), 'bench', room.index, cx + 5.5, 0, cz + 5.5, -Math.PI / 4));
-      props.push(makeProp(nextId('sc'), 'scooter', room.index, cx + 5.6, 0, cz - 5.4, 0.3, { colorHex: pick(rng, ACCENT_PALETTE) }));
-      props.push(makeProp(nextId('hyd'), 'hydrant', room.index, cx - 5.6, 0, cz + 5.6, 0));
-      props.push(makeProp(nextId('bin'), 'trash_bin', room.index, cx - 3.8, 0, cz + 4.2, 0));
-      sprinkleTier1(8);
+      // Center courtyard monument & benches
+      placeProp('monument', 0, 0, 0, 0, { colorHex: '#10b981' });
+      placeProp('bench', -2.2, 0, 0, Math.PI / 2);
+      placeProp('bench', 2.2, 0, 0, -Math.PI / 2);
+      // Patio seating, scooters, hydrants & kiosk
+      placeProp('bench', -6.0, 0, -6.0, Math.PI / 4);
+      placeProp('bench', 6.0, 0, 6.0, -Math.PI / 4);
+      placeProp('bar_counter', -5.8, 0, 5.8, 0, { colorHex: '#15803d' });
+      placeProp('coffee_machine', -5.8, 1.05, 5.8, 0, {}, false);
+      placeProp('stool', -6.6, 0, 4.2, 0, { colorHex: '#fbbf24' });
+      placeProp('stool', -5.0, 0, 4.2, 0, { colorHex: '#fbbf24' });
+      placeProp('scooter', 6.2, 0, -5.8, 0.3, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('scooter', 4.2, 0, -6.2, -0.4, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('scooter', -4.2, 0, -3.8, 0.8, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('hydrant', -7.8, 0, -3.8, 0);
+      placeProp('hydrant', 7.8, 0, 3.8, 0);
+      placeProp('vending_machine', 3.8, 0, 4.0, 0, { colorHex: '#0ea5e9' });
+      placeProp('trash_bin', 3.8, 0, -3.8, 0);
+      placeProp('trash_bin', -3.8, 0, 3.8, 0);
+      placeProp('lamp', -4.0, 0, -7.8, 0);
+      placeProp('lamp', 4.0, 0, 7.8, 0);
+      sprinkleFloorChunky(9);
       break;
     }
     case 'garage': {
-      props.push(makeProp(nextId('car1'), 'car', room.index, cx - 5.6, 0, cz - 5.4, 0, { colorHex: pick(rng, ACCENT_PALETTE) }));
-      props.push(
-        makeProp(
-          nextId('veh2'),
-          room.index >= 10 ? 'suv' : 'car',
-          room.index,
-          cx + 5.6,
-          0,
-          cz - 5.4,
-          Math.PI,
-          { colorHex: pick(rng, ACCENT_PALETTE) },
-        ),
-      );
-      props.push(
-        makeProp(
-          nextId('veh3'),
-          room.index >= 12 ? 'truck' : 'forklift',
-          room.index,
-          cx + 5.4,
-          0,
-          cz + 5.4,
-          Math.PI / 2,
-          { colorHex: pick(rng, ACCENT_PALETTE) },
-        ),
-      );
-      props.push(makeProp(nextId('shf'), 'garage_shelf', room.index, cx - 5.6, 0, cz + 5.8, 0));
-      props.push(makeProp(nextId('hyd'), 'hydrant', room.index, cx - 3.6, 0, cz + 3.6, 0));
-      props.push(makeProp(nextId('pil'), 'pillar', room.index, cx - 3.6, 0, cz - 3.6, 0));
-      sprinkleTier1(5);
+      // Center cargo & pillar island
+      placeProp('cardboard_box', -0.9, 0, -0.6, 0.15);
+      placeProp('cardboard_box', 0.9, 0, -0.6, -0.1);
+      placeProp('hydrant', 0, 0, 1.1, 0);
+      placeProp('stool', -1.8, 0, 1.0, 0, { colorHex: '#f59e0b' });
+      placeProp('stool', 1.8, 0, 1.0, 0, { colorHex: '#3b82f6' });
+      // Fleet of vehicles + heavy racks in 4 quadrants
+      placeProp('car', -5.9, 0, -5.9, 0, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp(room.index >= 8 ? 'suv' : 'car', 5.9, 0, -5.9, Math.PI, {
+        colorHex: pick(rng, ACCENT_PALETTE),
+      });
+      placeProp(room.index >= 10 ? 'truck' : 'forklift', 6.1, 0, 5.9, 0, {
+        colorHex: pick(rng, ACCENT_PALETTE),
+      });
+      placeProp('forklift', -6.1, 0, 5.9, 0, { colorHex: '#f59e0b' });
+      placeProp('scooter', -3.7, 0, 4.2, 0.3, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('scooter', 3.7, 0, 4.2, -0.3, { colorHex: pick(rng, ACCENT_PALETTE) });
+      placeProp('garage_shelf', -8.1, 0, -5.6, Math.PI / 2);
+      placeProp('garage_shelf', 8.1, 0, -5.6, -Math.PI / 2);
+      placeProp('garage_shelf', -3.7, 0, -4.4, Math.PI / 2);
+      placeProp('garage_shelf', 3.7, 0, -4.4, -Math.PI / 2);
+      placeProp('bench', -8.2, 0, 5.8, Math.PI / 2);
+      placeProp('bench', 8.2, 0, 5.8, -Math.PI / 2);
+      placeProp('hydrant', -3.6, 0, -7.8, 0);
+      placeProp('hydrant', 3.6, 0, 7.8, 0);
+      placeProp('trash_bin', -3.6, 0, 7.8, 0);
+      placeProp('trash_bin', 3.6, 0, -7.8, 0);
+      sprinkleFloorChunky(7);
       break;
     }
   }

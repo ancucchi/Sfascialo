@@ -856,7 +856,7 @@ export class SmashWorld {
     };
 
     if (this.isSoftwareGl) {
-      this.afterDraw(tick);
+      this.frameId = window.setTimeout(tick, 0);
     } else {
       this.frameId = requestAnimationFrame(tick);
     }

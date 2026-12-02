@@ -157,3 +157,22 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
   assert.equal(APP_VERSION, '1.3');
 });
+
+test('rooms are richly filled with medium/large objects and zero tiny floor specks', () => {
+  const graph = createInitialWorldGraph(5150, 24);
+  for (const room of graph.rooms) {
+    const medLarge = room.props.filter((p) => p.tier >= 2 && !p.unlocksRoomIndex);
+    assert.ok(
+      medLarge.length >= 12,
+      `Expected >= 12 medium/large props in room ${room.index} (${room.theme}), got ${medLarge.length}`,
+    );
+    const tinyFloorProps = room.props.filter(
+      (p) => p.y === 0 && (p.kind === 'mouse' || p.kind === 'pen_holder' || p.kind === 'mug' || p.kind === 'keyboard'),
+    );
+    assert.equal(
+      tinyFloorProps.length,
+      0,
+      `Found tiny desktop props on floor in room ${room.index}`,
+    );
+  }
+});

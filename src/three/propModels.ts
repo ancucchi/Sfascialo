@@ -156,68 +156,71 @@ export function createPropMesh(prop: PropDefinition): THREE.Group {
 
   switch (prop.kind) {
     case 'mug': {
-      addPart(g, new THREE.CylinderGeometry(0.11, 0.1, 0.22, 12), getStdMat(prop.colorHex, 0.18, 0.05), 0, 0.11, 0);
-      addPart(g, new THREE.TorusGeometry(0.065, 0.02, 6, 12, Math.PI), getStdMat(prop.colorHex, 0.18, 0.05), 0.11, 0.11, 0, 0, 0, -Math.PI / 2);
-      addPart(g, new THREE.CylinderGeometry(0.092, 0.092, 0.02, 10), getStdMat('#451a03', 0.2, 0.05), 0, 0.2, 0);
+      addPart(g, new THREE.CylinderGeometry(0.19, 0.17, 0.38, 12), getStdMat(prop.colorHex, 0.18, 0.05), 0, 0.19, 0);
+      addPart(g, new THREE.TorusGeometry(0.11, 0.032, 6, 12, Math.PI), getStdMat(prop.colorHex, 0.18, 0.05), 0.18, 0.19, 0, 0, 0, -Math.PI / 2);
+      addPart(g, new THREE.CylinderGeometry(0.16, 0.16, 0.03, 10), getStdMat('#451a03', 0.2, 0.05), 0, 0.36, 0);
       break;
     }
     case 'papers': {
-      const sheetGeo = new THREE.BoxGeometry(0.36, 0.03, 0.28);
+      const sheetGeo = new THREE.BoxGeometry(0.56, 0.07, 0.44);
       const paperMat = getStdMat('#f8fafc', 0.85, 0.0);
-      addPart(g, sheetGeo, paperMat, 0, 0.015, 0, 0, 0.08, 0);
-      addPart(g, sheetGeo, paperMat, 0.01, 0.045, -0.01, 0, -0.12, 0);
-      addPart(g, sheetGeo, paperMat, -0.01, 0.075, 0.01, 0, 0.22, 0);
-      addPart(g, new THREE.BoxGeometry(0.1, 0.015, 0.1), getStdMat('#fde047', 0.8, 0), 0.07, 0.095, 0.05, 0, 0.3, 0);
+      addPart(g, sheetGeo, paperMat, 0, 0.035, 0, 0, 0.08, 0);
+      addPart(g, sheetGeo, paperMat, 0.02, 0.105, -0.01, 0, -0.1, 0);
+      addPart(g, sheetGeo, paperMat, -0.02, 0.175, 0.02, 0, 0.18, 0);
+      // Colorful ring binder / folder sitting on top for height & readability
+      addPart(g, new THREE.BoxGeometry(0.46, 0.14, 0.34), accentMat, 0.02, 0.28, 0.0, 0, -0.06, 0);
+      addPart(g, new THREE.BoxGeometry(0.18, 0.04, 0.18), getStdMat('#fde047', 0.8, 0), -0.08, 0.37, 0.06, 0, 0.28, 0);
       break;
     }
     case 'keyboard': {
-      addPart(g, new THREE.BoxGeometry(0.52, 0.035, 0.2), darkMetal, 0, 0.018, 0, 0.06, 0, 0);
+      addPart(g, new THREE.BoxGeometry(0.72, 0.055, 0.28), darkMetal, 0, 0.028, 0, 0.08, 0, 0);
       const keyMat = getStdMat('#e2e8f0', 0.5, 0.05);
-      addPart(g, new THREE.BoxGeometry(0.46, 0.02, 0.06), keyMat, 0, 0.04, -0.035, 0.06, 0, 0);
-      addPart(g, new THREE.BoxGeometry(0.46, 0.02, 0.05), keyMat, 0, 0.036, 0.025, 0.06, 0, 0);
-      addPart(g, new THREE.BoxGeometry(0.22, 0.02, 0.03), getStdMat('#38bdf8', 0.35, 0.1), 0, 0.034, 0.07, 0.06, 0, 0);
+      addPart(g, new THREE.BoxGeometry(0.64, 0.032, 0.09), keyMat, 0, 0.06, -0.05, 0.08, 0, 0);
+      addPart(g, new THREE.BoxGeometry(0.64, 0.032, 0.08), keyMat, 0, 0.054, 0.035, 0.08, 0, 0);
+      addPart(g, new THREE.BoxGeometry(0.32, 0.03, 0.045), getStdMat('#38bdf8', 0.35, 0.1), 0, 0.05, 0.1, 0.08, 0, 0);
       break;
     }
     case 'mouse': {
-      addPart(g, new THREE.BoxGeometry(0.14, 0.055, 0.22), mainMat, 0, 0.028, 0);
-      addPart(g, new THREE.SphereGeometry(0.07, 10, 8), mainMat, 0, 0.035, 0.02);
-      addPart(g, new THREE.CylinderGeometry(0.016, 0.016, 0.035, 8), accentMat, 0, 0.06, -0.05, 0, 0, Math.PI / 2);
+      addPart(g, new THREE.BoxGeometry(0.24, 0.09, 0.36), mainMat, 0, 0.045, 0);
+      addPart(g, new THREE.SphereGeometry(0.12, 10, 8), mainMat, 0, 0.058, 0.03);
+      addPart(g, new THREE.CylinderGeometry(0.028, 0.028, 0.055, 8), accentMat, 0, 0.1, -0.08, 0, 0, Math.PI / 2);
       break;
     }
     case 'small_plant': {
       const potMat = getStdMat('#d97706', 0.78, 0.02);
-      addPart(g, new THREE.CylinderGeometry(0.16, 0.11, 0.2, 10), potMat, 0, 0.1, 0);
-      addPart(g, new THREE.CylinderGeometry(0.175, 0.17, 0.04, 10), potMat, 0, 0.2, 0);
-      addPart(g, new THREE.CylinderGeometry(0.14, 0.14, 0.02, 10), getStdMat('#5c4033', 0.9, 0), 0, 0.21, 0);
+      addPart(g, new THREE.CylinderGeometry(0.28, 0.2, 0.36, 10), potMat, 0, 0.18, 0);
+      addPart(g, new THREE.CylinderGeometry(0.31, 0.3, 0.07, 10), potMat, 0, 0.36, 0);
+      addPart(g, new THREE.CylinderGeometry(0.25, 0.25, 0.04, 10), getStdMat('#5c4033', 0.9, 0), 0, 0.38, 0);
       const leafMat = getStdMat(prop.colorHex, 0.5, 0.02);
-      for (let i = 0; i < 5; i++) {
-        const angle = (i / 5) * Math.PI * 2;
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
         addPart(
           g,
-          new THREE.ConeGeometry(0.07, 0.26, 6),
+          new THREE.ConeGeometry(0.13, 0.48, 6),
           leafMat,
-          Math.cos(angle) * 0.06,
-          0.31,
-          Math.sin(angle) * 0.06,
-          Math.sin(angle) * 0.45,
+          Math.cos(angle) * 0.11,
+          0.56,
+          Math.sin(angle) * 0.11,
+          Math.sin(angle) * 0.48,
           0,
-          -Math.cos(angle) * 0.45,
+          -Math.cos(angle) * 0.48,
         );
       }
+      addPart(g, new THREE.ConeGeometry(0.12, 0.52, 6), leafMat, 0, 0.64, 0);
       break;
     }
     case 'pen_holder': {
-      addPart(g, new THREE.CylinderGeometry(0.085, 0.075, 0.16, 10), mainMat, 0, 0.08, 0);
-      addPart(g, new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6), getStdMat('#facc15', 0.5, 0.05), -0.03, 0.16, 0.01, 0.18, 0, 0.15);
-      addPart(g, new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6), getStdMat('#ef4444', 0.4, 0.05), 0.03, 0.17, -0.01, -0.15, 0, -0.2);
-      addPart(g, new THREE.CylinderGeometry(0.014, 0.014, 0.2, 6), getStdMat('#10b981', 0.4, 0.05), 0.0, 0.15, 0.03, 0.22, 0, 0);
+      addPart(g, new THREE.CylinderGeometry(0.15, 0.13, 0.28, 10), mainMat, 0, 0.14, 0);
+      addPart(g, new THREE.CylinderGeometry(0.025, 0.025, 0.38, 6), getStdMat('#facc15', 0.5, 0.05), -0.05, 0.28, 0.02, 0.18, 0, 0.15);
+      addPart(g, new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), getStdMat('#ef4444', 0.4, 0.05), 0.05, 0.3, -0.02, -0.15, 0, -0.2);
+      addPart(g, new THREE.CylinderGeometry(0.025, 0.025, 0.35, 6), getStdMat('#10b981', 0.4, 0.05), 0.0, 0.26, 0.05, 0.22, 0, 0);
       break;
     }
     case 'plate_stack': {
       const pMat = getStdMat('#f8fafc', 0.16, 0.05);
       const rimMat = getStdMat(prop.accentHex ?? '#38bdf8', 0.2, 0.1);
       for (let i = 0; i < 4; i++) {
-        addPart(g, new THREE.CylinderGeometry(0.2, 0.14, 0.035, 12), i === 3 ? rimMat : pMat, (i % 2) * 0.015, 0.02 + i * 0.042, 0);
+        addPart(g, new THREE.CylinderGeometry(0.28, 0.2, 0.05, 12), i === 3 ? rimMat : pMat, (i % 2) * 0.02, 0.03 + i * 0.062, 0);
       }
       break;
     }
@@ -486,9 +489,9 @@ export function createPropMesh(prop: PropDefinition): THREE.Group {
       break;
     }
     case 'cardboard_box': {
-      addPart(g, new THREE.BoxGeometry(0.72, 0.52, 0.72), getStdMat('#d4a373', 0.86, 0.02), 0, 0.26, 0);
-      addPart(g, new THREE.BoxGeometry(0.74, 0.06, 0.14), getStdMat('#e7d3b5', 0.7, 0.02), 0, 0.52, 0);
-      addPart(g, new THREE.BoxGeometry(0.24, 0.16, 0.02), getStdMat('#f8fafc', 0.8, 0), 0.14, 0.3, 0.37);
+      addPart(g, new THREE.BoxGeometry(0.86, 0.64, 0.86), getStdMat('#d4a373', 0.86, 0.02), 0, 0.32, 0);
+      addPart(g, new THREE.BoxGeometry(0.88, 0.07, 0.16), getStdMat('#e7d3b5', 0.7, 0.02), 0, 0.64, 0);
+      addPart(g, new THREE.BoxGeometry(0.28, 0.18, 0.025), getStdMat('#f8fafc', 0.8, 0), 0.16, 0.36, 0.44);
       break;
     }
     case 'stool': {
