@@ -1,5 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, Lock, Minus, Plus, X } from 'lucide-react';
+import {
+  MAX_MAP_ZOOM,
+  MIN_MAP_ZOOM,
+  clampMapZoom,
+  computeResponsiveMapViewBox,
+} from '../game/rules';
 import type { MapRoomSummary } from '../game/types';
 import { ROOM_SIZE } from '../game/worldGen';
 
@@ -21,6 +27,50 @@ export const MapModal: React.FC<MapModalProps> = ({
   onClose,
 }) => {
   const [zoom, setZoom] = useState(1);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportSize, setViewportSize] = useState<{
+    cw: number;
+    ch: number;
+    ww: number;
+    wh: number;
+  }>(() => ({
+    cw: typeof window !== 'undefined' ? Math.round(window.innerWidth * 0.85) : 960,
+    ch: typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.68) : 560,
+    ww: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    wh: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }));
+
+  useEffect(() => {
+    const syncSize = () => {
+      const el = viewportRef.current;
+      setViewportSize({
+        cw: el ? el.clientWidth : Math.round(window.innerWidth * 0.85),
+        ch: el ? el.clientHeight : Math.round(window.innerHeight * 0.68),
+        ww: window.innerWidth,
+        wh: window.innerHeight,
+      });
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    if (viewportRef.current) ro.observe(viewportRef.current);
+    window.addEventListener('resize', syncSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncSize);
+    };
+  }, []);
+
+  const viewBox = useMemo(
+    () =>
+      computeResponsiveMapViewBox(
+        viewportSize.cw,
+        viewportSize.ch,
+        viewportSize.ww,
+        viewportSize.wh,
+      ),
+    [viewportSize],
+  );
+
   const currentRoom = useMemo(
     () => rooms.find((r) => r.index === currentRoomIndex) ?? rooms[0],
     [rooms, currentRoomIndex],
@@ -50,30 +100,34 @@ export const MapModal: React.FC<MapModalProps> = ({
     setZoom(1);
   };
 
+  const adjustZoom = (factor: number) => {
+    setZoom((z) => clampMapZoom(+(z * factor).toFixed(3)));
+  };
+
   // Player marker in SVG coordinates
   const playerSvgX = (playerPos.x / ROOM_SIZE) * STEP_PX;
   const playerSvgY = (playerPos.z / ROOM_SIZE) * STEP_PX;
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4 md:p-8"
+      className="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-5 md:p-8"
       style={{ backgroundColor: 'rgba(15, 23, 42, 0.48)' }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="map-modal-title"
     >
       <div
-        className="w-full max-w-4xl h-[82vh] max-h-[680px] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
+        className="w-[95vw] max-w-6xl h-[86vh] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
         style={{ backgroundColor: '#fffcf7' }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 gap-4">
+        <div className="flex flex-wrap items-center justify-between px-5 py-3.5 border-b border-slate-200 gap-3">
           <div>
             <h2 id="map-modal-title" className="font-display font-extrabold text-xl text-slate-900">
               Mappa dell&apos;Edificio
             </h2>
             <p className="text-xs font-medium text-slate-600 mt-0.5 font-mono-num">
-              {visitedCount} zone esplorate · Trascina per navigare il complesso infinito
+              {visitedCount} zone esplorate · Trascina o usa la rotella per navigare
             </p>
           </div>
 
@@ -89,17 +143,25 @@ export const MapModal: React.FC<MapModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.15).toFixed(2)))}
+              onClick={() => adjustZoom(0.75)}
+              disabled={zoom <= MIN_MAP_ZOOM + 0.001}
               aria-label="Riduci zoom mappa"
-              className="w-9 h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
+              className="w-9 h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
+            <span
+              data-testid="map-zoom-label"
+              className="text-xs font-bold text-slate-700 font-mono-num min-w-[46px] text-center"
+            >
+              {Math.round(zoom * 100)}%
+            </span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.15).toFixed(2)))}
+              onClick={() => adjustZoom(1.333)}
+              disabled={zoom >= MAX_MAP_ZOOM - 0.001}
               aria-label="Aumenta zoom mappa"
-              className="w-9 h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer"
+              className="w-9 h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -114,9 +176,15 @@ export const MapModal: React.FC<MapModalProps> = ({
           </div>
         </div>
 
-        {/* Interactive Pan/Zoom Blueprint Viewport */}
+        {/* Responsive Interactive Pan/Zoom Blueprint Viewport */}
         <div
+          ref={viewportRef}
           className="relative flex-1 overflow-hidden bg-[#f4efe6] cursor-grab active:cursor-grabbing"
+          onWheel={(e) => {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.15 : 0.87;
+            adjustZoom(factor);
+          }}
           onPointerDown={(e) => {
             dragRef.current = {
               active: true,
@@ -125,15 +193,20 @@ export const MapModal: React.FC<MapModalProps> = ({
               panX: pan.x,
               panY: pan.y,
             };
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            try {
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore
+            }
           }}
           onPointerMove={(e) => {
             if (!dragRef.current.active) return;
             const dx = e.clientX - dragRef.current.startX;
             const dy = e.clientY - dragRef.current.startY;
+            const scaleFactor = zoom * viewBox.baseScale;
             setPan({
-              x: dragRef.current.panX + dx / zoom,
-              y: dragRef.current.panY + dy / zoom,
+              x: dragRef.current.panX + dx / scaleFactor,
+              y: dragRef.current.panY + dy / scaleFactor,
             });
           }}
           onPointerUp={() => {
@@ -143,8 +216,12 @@ export const MapModal: React.FC<MapModalProps> = ({
             dragRef.current.active = false;
           }}
         >
-          {/* Blueprint subtle dot grid */}
-          <svg className="w-full h-full" viewBox="-400 -260 800 520">
+          <svg
+            data-testid="map-svg"
+            className="w-full h-full"
+            viewBox={`${viewBox.minX} ${viewBox.minY} ${viewBox.width} ${viewBox.height}`}
+            preserveAspectRatio="xMidYMid meet"
+          >
             <g transform={`scale(${zoom}) translate(${pan.x}, ${pan.y})`}>
               {/* Corridor links between rooms */}
               {rooms.map((room) =>
@@ -213,11 +290,30 @@ export const MapModal: React.FC<MapModalProps> = ({
                           y={ry + 26}
                           textAnchor="middle"
                           fill="#0f172a"
+                          stroke="#ffffff"
+                          strokeWidth={3}
+                          paintOrder="stroke"
                           fontSize={10}
                           fontWeight={700}
                         >
                           {room.name.length > 13 ? `${room.name.slice(0, 12)}…` : room.name}
                         </text>
+                        {room.aliveNpcsCount > 0 && (
+                          <text
+                            x={rx + CELL_PX / 2}
+                            y={ry + 50}
+                            textAnchor="middle"
+                            fill="#7c3aed"
+                            stroke="#ffffff"
+                            strokeWidth={2.5}
+                            paintOrder="stroke"
+                            fontSize={9}
+                            fontFamily="ui-monospace, Consolas, monospace"
+                            fontWeight={700}
+                          >
+                            {room.aliveNpcsCount} NPC
+                          </text>
+                        )}
                         <text
                           x={rx + CELL_PX / 2}
                           y={ry + 73}
@@ -228,7 +324,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                               : '#475569'
                           }
                           fontSize={10}
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="ui-monospace, Consolas, monospace"
                           fontWeight={700}
                         >
                           {room.smashedProps === room.totalProps && room.totalProps > 0
@@ -271,7 +367,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                         fill="#fde047"
                         fontSize={10}
                         fontWeight={700}
-                        fontFamily="JetBrains Mono, monospace"
+                        fontFamily="ui-monospace, Consolas, monospace"
                       >
                         {conn.gateTier}
                       </text>

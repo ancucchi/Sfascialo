@@ -1,25 +1,57 @@
 # Sfascialo
 
-**Sfascialo** è un videogioco 3D casual e rilassante in stile *cozy smasher* (ispirato a Katamari Damacy), pensato per offrire puro divertimento senza stress: nessun timer, nessun nemico, nessun game over e nessuna penalità. Esplori liberamente un grande edificio aziendale che si espande all'infinito e distruggi tutto ciò che ti circonda al tuo ritmo.
+**Sfascialo** è un videogioco 3D casual e rilassante in stile *cozy smasher* (ispirato a Katamari Damacy), pensato per offrire puro divertimento senza stress: nessun timer, nessun nemico letale, nessun game over e nessuna penalità. Esplori liberamente un grande edificio aziendale che si espande all'infinito e distruggi oggetti, muri e personaggi al tuo ritmo.
 
-## Caratteristiche Principali
+## Nuove Funzionalità
 
-- **Mondo Procedurale Infinito**: Ogni nuova partita genera un seed casuale con una planimetria unica di stanze da `20m × 20m` collegate tra loro senza sovrapposizioni o zone inaccessibili. Man mano che esplori, nuove aree vengono costruite dinamicamente davanti a te (uffici base, open space, sale riunioni, aree relax, mense, archivi, laboratori tech, palestre, piani direzione, auditorium, terrazze giardino e garage).
-- **Progressione a 12+ Livelli e 10 Fasce di Oggetti**: Parti dal Livello 1 (*Principiante*) spaccando tazze, fogli, tastiere, mouse e piantine. Salendo di livello aumenti di dimensioni, velocità e raggio d'impatto, potendo abbattere sedie, monitor, stampanti, scrivanie, librerie, distributori automatici, casseforti, porte blindate, colonne, automobili, SUV, muletti e furgoni.
-- **Feedback Appagante senza Penalità**: Gli oggetti distrutti esplodono in detriti 3D con fisica rimbalzante ed effetti sonori ASMR procedurali dedicati per ceramica, vetro, plastica, carta, legno, metallo e piante, accompagnati da una colonna sonora lo-fi generata via Web Audio API. Gli oggetti di livello superiore vibrano dolcemente mostrando il livello richiesto.
-- **Mappa Interattiva dell'Edificio**: Premi **G** o il pulsante **Mappa** per consultare la piantina navigabile con zoom e trascinamento, visualizzando le zone esplorate, i varchi a livello e la tua posizione in tempo reale.
-- **Salvataggio Automatico Locale**: I progressi (seed del mondo, livello di potenza, esperienza, posizione, stanze visitate e oggetti distrutti) vengono salvati automaticamente in `localStorage`, permettendo di riprendere esattamente da dove avevi lasciato con **Continua** o di iniziare un nuovo edificio con **Nuova Partita**.
+- **12 Armi Animate Sempre più Caotiche (Lv. 1–12+)**: Ogni nuovo Livello di Potenza sblocca automaticamente un'arma 3D animata visibile sia in terza persona sia in prima persona: si parte dal *Martello da Carpentiere* e dal *Piede di Porco* fino a *Mazza da Demolizione*, *Motosega Gigante*, *Martello Pneumaticone*, *Lanciafiamme Devastante*, *Sega Circolare Turbo*, *Trivella Sfondamuri*, *Lanciarazzi Aziendale*, *Spada Laser Iper-Ruggente* e *Maglio Sismico Cosmico*, accompagnate da lampi cartoon, onde d'urto, segni di bruciatura e suoni dedicati.
+- **Zoom Dinamico e Visuale in Prima Persona**: Avvicina o allontana la telecamera di gioco con `.` e `,`, oppure premi `-` per passare dinamicamente dalla visuale in terza persona alla **visuale in prima persona** con arma in mano e mappatura dedicata (`A/D/←/→` ruotano la vista e `Q/E` muovono lateralmente).
+- **Muri Parzialmente Distruttibili**: I muri delle stanze e le siepi esterne sono suddivisi in segmenti con resistenza (HP) variabile per zona e difficoltà medio-alta (Tier 3–8). Colpendoli con potenza sufficiente è possibile crepare e sfondare singoli varchi abbastanza ampi da consentire il passaggio diretto verso nuove stanze o all'esterno, aggiornando le collisioni in tempo reale solo nell'area distrutta.
+- **Personaggi Mobili Distruttibili e Fanfara Procedurale**: Nelle stanze si muovono autonomamente colleghi e figure aziendali con pathfinding semplice ad evitamento ostacoli e tre livelli di resistenza (**Stagista Sprint**, **Consulente IT**, **Dirigente VIP**). Alla distruzione di ciascun personaggio viene riprodotta una fanfara celebrativa (*"tarattatataaaa"*) sintetizzata interamente via **Web Audio API**.
+- **Contatore Totale e Modale Riepilogativa**: Nell'angolo in alto a destra è sempre visibile il badge cliccabile con il totale generale di oggetti, personaggi e muri distrutti. Cliccandolo si apre il riepilogo dettagliato suddiviso per **livello (Tier)** e per **tipologia**.
+- **Mappa Responsive ad Ampio Zoom**: La mappa esplorabile (`G`) adatta automaticamente scala e proporzioni alle dimensioni reali della finestra (`window.innerWidth` / `window.innerHeight`) ed estende il range di zoom da panoramica ampia (`8%`) fino al massimo dettaglio (`500%`).
+
+## Anteprime (Screenshot)
+
+> Sostituisci i file nella cartella `screenshots/` con le catture della tua sessione di gioco:
+
+![Visuale Standard e Muri Distruttibili](screenshots/standard-gameplay.png)
+
+![Visuale Prima Persona](screenshots/first-person.png)
+
+![Contatore Dettagli](screenshots/stats-modal.png)
+
+![Mappa Edificio Estesa](screenshots/map-overview.png)
 
 ## Controlli
 
-- **W A S D / Frecce direzionali**: Muovi il personaggio rispetto all'orientamento attuale della telecamera.
-- **Q / E oppure Rotella del Mouse**: Ruota la visuale rispettivamente a sinistra o a destra intorno al personaggio.
-- **Spazio / Click sinistro**: Scatta e distruggi; cliccando su un punto dello scenario il personaggio si orienta e scatta nella direzione puntata dal cursore.
-- **G**: Apri o chiudi la mappa delle zone esplorate.
+- **Terza Persona (Standard)**:
+  - **W A S D / Frecce direzionali**: Muovi il personaggio rispetto all'orientamento attuale della telecamera.
+  - **Q / E / Rotella del Mouse / Trascinamento**: Ruota la visuale attorno al personaggio.
+- **Prima Persona (`-`)**:
+  - **W / S o ↑ / ↓**: Muovi avanti e indietro nella direzione dello sguardo.
+  - **A / D o ← / →**: Ruota la visuale a sinistra e a destra (con supporto anche al trascinamento del mouse).
+  - **Q / E**: Spostamento laterale (strafe) a sinistra e a destra.
+- **`,` (Virgola) / `.` (Punto)**: Riduci (zoom out) o aumenta (zoom in) lo zoom della vista di gioco.
+- **`-` (Meno)**: Cambia dinamicamente visuale tra **Standard (Terza Persona)** e **Prima Persona**.
+- **Spazio / Click sinistro**: Scatta e colpisci con l'arma equipaggiata; nella visuale standard cliccare su un punto orienta lo scatto verso il cursore.
+- **G**: Apri o chiudi la mappa dinamica delle zone esplorate.
+- **Click sul contatore in alto a destra**: Apri o chiudi il riepilogo per livello e tipologia degli elementi distrutti.
 - **M**: Attiva o disattiva la musica di sottofondo lo-fi.
-- **Esc / P**: Metti in pausa il gioco.
+- **Esc / P**: Metti in pausa il gioco o chiudi le modali aperte.
 
-## Sviluppo Locale
+## Requisiti di Hosting (IIS Windows 11 Offline / HTTP / Sotto-percorsi)
+
+L'applicazione è progettata per funzionare in una **rete locale completamente isolata su Windows 11 con IIS e protocollo HTTP puro (senza HTTPS)** anche quando pubblicata in **sotto-percorsi o applicazioni annidate** (ad esempio `http://server/webapp/sfascialo/`):
+
+- **Percorsi relativi puri (`base: './'`)**: Tutti i chunk JavaScript/CSS (`./assets/...`) vengono risolti relativamente alla cartella corrente, senza mai riferirsi alla root `/`.
+- **Gestione automatica dello slash finale & `web.config` IIS**: L'entry `index.html` normalizza automaticamente eventuali accessi senza slash finale (`/webapp/sfascialo` → `/webapp/sfascialo/`), include una favicon SVG inline (zero richieste 404 a `/favicon.ico`) e nella cartella `dist/` viene incluso un file `web.config` compatibile con IIS standard (senza moduli aggiuntivi obbligatori).
+- **Zero dipendenze esterne**: Nessun CDN, Google Fonts o risorsa remota; font di sistema locali, icone SVG inline e bundle statico suddiviso in chunk (`three-vendor` / `react-vendor`).
+- **Compatibilità HTTP puro (No Secure Context)**: Non utilizza Service Worker, `crypto.subtle` né Pointer Lock bloccante; la rotazione in prima persona supporta pienamente trascinamento del mouse e tastiera.
+- **Audio Web API sbloccato su input**: `AudioContext` viene inizializzato e riattivato al primo click o pressione di un tasto per funzionare in modo fluido via HTTP.
+- **Distribuzione su IIS**: Esegui `npm run build` e pubblica il contenuto della cartella `dist/` nella directory virtuale o applicazione desiderata (es. `webapp/sfascialo`).
+
+## Sviluppo e Test Locali
 
 ```bash
 npm install
@@ -30,4 +62,4 @@ npx tsx --test src/game/rules.test.ts
 
 ---
 
-*Versione 1.3 · 01/12/2026 · Made by Ancucchi · [GitHub](https://github.com/ancucchi/Sfascialo)*
+*[Github](https://github.com/ancucchi/Sfascialo) Versione 1.5 Rilasciata il 02 dicembre 2026 - Made by Ancucchi*

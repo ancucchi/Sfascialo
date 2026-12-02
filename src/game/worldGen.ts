@@ -1,6 +1,8 @@
 import { mulberry32, pick, randRange } from './prng';
 import type {
   CardinalDir,
+  NpcDefinition,
+  NpcDifficulty,
   PropDefinition,
   PropKind,
   PropMaterial,
@@ -316,7 +318,40 @@ function pickThemeForRoom(index: number, rng: () => number): ZoneTheme {
   ]);
 }
 
-export function computeRoomWalls(room: RoomCell): WallSegment[] {
+function makeWallMeta(
+  rng: () => number,
+  room: RoomCell,
+  edge: CardinalDir,
+  segKey: string,
+): Pick<WallSegment, 'id' | 'edge' | 'tier' | 'maxHp' | 'xp' | 'label'> {
+  const isHedge = room.isOutdoor;
+  const roll = rng();
+  const baseTier = isHedge
+    ? 3 + (roll > 0.65 ? 1 : 0) + (room.tierBand >= 6 ? 1 : 0)
+    : Math.min(8, Math.max(4, 3 + Math.ceil(room.tierBand * 0.55) + (roll > 0.7 ? 1 : roll < 0.25 ? -1 : 0)));
+  const tier = isHedge ? Math.min(5, Math.max(3, baseTier)) : Math.min(8, Math.max(4, baseTier));
+  const hpJitter = Math.round(randRange(rng, 0.85, 1.22) * 10) / 10;
+  const maxHp = Math.round((isHedge ? 95 + tier * 26 : 110 + tier * 46) * hpJitter);
+  const xp = tier * 42;
+  const label = isHedge
+    ? 'Siepe Spessa'
+    : tier >= 7
+      ? 'Parete Portante'
+      : tier >= 5
+        ? 'Muro Rinforzato'
+        : 'Muro Divisorio';
+
+  return {
+    id: `w_${room.index}_${edge}_${segKey}`,
+    edge,
+    tier,
+    maxHp,
+    xp,
+    label,
+  };
+}
+
+export function computeRoomWalls(room: RoomCell, worldSeed = 1): WallSegment[] {
   const cx = room.gx * ROOM_SIZE;
   const cz = room.gz * ROOM_SIZE;
   const wallColor = THEME_SPECS[room.theme].wallColor;
@@ -327,45 +362,77 @@ export function computeRoomWalls(room: RoomCell): WallSegment[] {
 
   const connDirs = new Set(room.connections.map((c) => c.dir));
   const walls: WallSegment[] = [];
+  const rng = mulberry32((worldSeed ^ ((room.index + 97) * 19349663)) >>> 0);
+
+  const pushSpanSegments = (
+    edge: CardinalDir,
+    axis: 'x' | 'z',
+    startCoord: number,
+    totalLen: number,
+    count: number,
+    fixedCoord: number,
+    keyPrefix: string,
+  ) => {
+    const segLen = totalLen / count;
+    for (let i = 0; i < count; i++) {
+      const center = startCoord + (i + 0.5) * segLen;
+      const meta = makeWallMeta(rng, room, edge, `${keyPrefix}${i}`);
+      if (axis === 'x') {
+        walls.push({
+          ...meta,
+          x: cx + center,
+          z: cz + fixedCoord,
+          w: segLen,
+          d: thick,
+          h,
+          color: wallColor,
+          isHedge,
+        });
+      } else {
+        walls.push({
+          ...meta,
+          x: cx + fixedCoord,
+          z: cz + center,
+          w: thick,
+          d: segLen,
+          h,
+          color: wallColor,
+          isHedge,
+        });
+      }
+    }
+  };
 
   // North edge (z = cz - offset)
   if (connDirs.has('N')) {
-    walls.push(
-      { id: `w_${room.index}_n1`, x: cx - 6.25, z: cz - offset, w: 7.5, d: thick, h, color: wallColor, isHedge },
-      { id: `w_${room.index}_n2`, x: cx + 6.25, z: cz - offset, w: 7.5, d: thick, h, color: wallColor, isHedge },
-    );
+    pushSpanSegments('N', 'x', -ROOM_HALF, 7.5, 2, -offset, 'n1_');
+    pushSpanSegments('N', 'x', 2.5, 7.5, 2, -offset, 'n2_');
   } else {
-    walls.push({ id: `w_${room.index}_n`, x: cx, z: cz - offset, w: ROOM_SIZE, d: thick, h, color: wallColor, isHedge });
+    pushSpanSegments('N', 'x', -ROOM_HALF, ROOM_SIZE, 6, -offset, 'n_');
   }
 
   // South edge (z = cz + offset)
   if (connDirs.has('S')) {
-    walls.push(
-      { id: `w_${room.index}_s1`, x: cx - 6.25, z: cz + offset, w: 7.5, d: thick, h, color: wallColor, isHedge },
-      { id: `w_${room.index}_s2`, x: cx + 6.25, z: cz + offset, w: 7.5, d: thick, h, color: wallColor, isHedge },
-    );
+    pushSpanSegments('S', 'x', -ROOM_HALF, 7.5, 2, offset, 's1_');
+    pushSpanSegments('S', 'x', 2.5, 7.5, 2, offset, 's2_');
   } else {
-    walls.push({ id: `w_${room.index}_s`, x: cx, z: cz + offset, w: ROOM_SIZE, d: thick, h, color: wallColor, isHedge });
+    pushSpanSegments('S', 'x', -ROOM_HALF, ROOM_SIZE, 6, offset, 's_');
   }
 
   // West edge (x = cx - offset)
   if (connDirs.has('W')) {
-    walls.push(
-      { id: `w_${room.index}_w1`, x: cx - offset, z: cz - 6.25, w: thick, d: 7.5, h, color: wallColor, isHedge },
-      { id: `w_${room.index}_w2`, x: cx - offset, z: cz + 6.25, w: thick, d: 7.5, h, color: wallColor, isHedge },
-    );
+    pushSpanSegments('W', 'z', -ROOM_HALF, 7.5, 2, -offset, 'w1_');
+    pushSpanSegments('W', 'z', 2.5, 7.5, 2, -offset, 'w2_');
   } else {
-    walls.push({ id: `w_${room.index}_w`, x: cx - offset, z: cz, w: thick, d: ROOM_SIZE, h, color: wallColor, isHedge });
+    pushSpanSegments('W', 'z', -ROOM_HALF, ROOM_SIZE, 6, -offset, 'w_');
   }
 
   // East edge (x = cx + offset)
   if (connDirs.has('E')) {
-    walls.push(
-      { id: `w_${room.index}_e1`, x: cx + offset, z: cz - 6.25, w: thick, d: 7.5, h, color: wallColor, isHedge },
-      { id: `w_${room.index}_e2`, x: cx + offset, z: cz + 6.25, w: thick, d: 7.5, h, color: wallColor, isHedge },
-    );
+    pushSpanSegments('E', 'z', -ROOM_HALF, 7.5, 2, offset, 'e1_');
+    pushSpanSegments('E', 'z', 2.5, 7.5, 2, offset, 'e2_');
   } else {
-    walls.push({ id: `w_${room.index}_e`, x: cx + offset, z: cz, w: thick, d: ROOM_SIZE, h, color: wallColor, isHedge });
+    pushSpanSegments('E', 'z', -ROOM_HALF, ROOM_SIZE, 6, offset, 'e_');
   }
 
   return walls;
@@ -797,6 +864,121 @@ function populateRoomProps(room: RoomCell, worldSeed: number): PropDefinition[] 
   return props;
 }
 
+const NPC_ARCHETYPES: Record<
+  NpcDifficulty,
+  {
+    tier: number;
+    maxHp: number;
+    xp: number;
+    label: string;
+    speed: number;
+    radius: number;
+    colorHex: string;
+    accentHex: string;
+    scale: number;
+  }
+> = {
+  low: {
+    tier: 2,
+    maxHp: 75,
+    xp: 75,
+    label: 'Stagista Sprint',
+    speed: 2.7,
+    radius: 0.42,
+    colorHex: '#0ea5e9',
+    accentHex: '#fde047',
+    scale: 0.85,
+  },
+  medium: {
+    tier: 4,
+    maxHp: 175,
+    xp: 165,
+    label: 'Consulente IT',
+    speed: 2.25,
+    radius: 0.5,
+    colorHex: '#8b5cf6',
+    accentHex: '#34d399',
+    scale: 1.04,
+  },
+  high: {
+    tier: 7,
+    maxHp: 380,
+    xp: 380,
+    label: 'Dirigente VIP',
+    speed: 1.85,
+    radius: 0.6,
+    colorHex: '#dc2626',
+    accentHex: '#fbbf24',
+    scale: 1.28,
+  },
+};
+
+function populateRoomNpcs(room: RoomCell, worldSeed: number): NpcDefinition[] {
+  const rng = mulberry32((worldSeed ^ ((room.index + 53) * 83492791)) >>> 0);
+  const cx = room.gx * ROOM_SIZE;
+  const cz = room.gz * ROOM_SIZE;
+  const count = room.index === 0 ? 2 : rng() > 0.4 ? 3 : 2;
+  const npcs: NpcDefinition[] = [];
+
+  const solidFloorProps = room.props.filter((p) => p.solid && p.y === 0);
+
+  for (let i = 0; i < count; i++) {
+    let difficulty: NpcDifficulty;
+    if (room.index === 0) {
+      difficulty = i === 0 ? 'low' : 'medium';
+    } else if (room.index <= 3) {
+      difficulty = pick(rng, ['low', 'low', 'medium']);
+    } else {
+      difficulty = pick(rng, ['low', 'medium', 'high']);
+    }
+
+    const spec = NPC_ARCHETYPES[difficulty];
+    let spawnLx = i === 0 ? 3.2 : -2.2;
+    let spawnLz = i === 0 ? -2.2 : 3.2;
+
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const lx = randRange(rng, -7.2, 7.2);
+      const lz = randRange(rng, -7.2, 7.2);
+      if (room.index === 0 && Math.hypot(lx - -4.5, lz) < 3.0) continue;
+
+      const wx = cx + lx;
+      const wz = cz + lz;
+      const overlapsProp = solidFloorProps.some(
+        (p) =>
+          Math.abs(wx - p.x) < p.halfW + spec.radius + 0.45 &&
+          Math.abs(wz - p.z) < p.halfD + spec.radius + 0.45,
+      );
+      const overlapsOtherNpc = npcs.some(
+        (n) => Math.hypot(wx - n.startX, wz - n.startZ) < 2.0,
+      );
+      if (!overlapsProp && !overlapsOtherNpc) {
+        spawnLx = lx;
+        spawnLz = lz;
+        break;
+      }
+    }
+
+    npcs.push({
+      id: `npc_${room.index}_${i}`,
+      roomIndex: room.index,
+      difficulty,
+      tier: spec.tier,
+      maxHp: spec.maxHp,
+      xp: spec.xp,
+      label: spec.label,
+      speed: spec.speed * randRange(rng, 0.92, 1.08),
+      radius: spec.radius,
+      startX: cx + spawnLx,
+      startZ: cz + spawnLz,
+      colorHex: spec.colorHex,
+      accentHex: spec.accentHex,
+      scale: spec.scale,
+    });
+  }
+
+  return npcs;
+}
+
 function createRoomCell(index: number, gx: number, gz: number, worldSeed: number): RoomCell {
   const rng = mulberry32((worldSeed ^ ((index + 17) * 1597334677)) >>> 0);
   const theme = pickThemeForRoom(index, rng);
@@ -819,9 +1001,11 @@ function createRoomCell(index: number, gx: number, gz: number, worldSeed: number
     connections: [],
     walls: [],
     props: [],
+    npcs: [],
   };
   cell.props = populateRoomProps(cell, worldSeed);
-  cell.walls = computeRoomWalls(cell);
+  cell.walls = computeRoomWalls(cell, worldSeed);
+  cell.npcs = populateRoomNpcs(cell, worldSeed);
   return cell;
 }
 
@@ -830,6 +1014,7 @@ function addGateBetween(
   toRoom: RoomCell,
   dir: CardinalDir,
   gateTier: number | null,
+  worldSeed: number,
 ): void {
   const opp = DIR_DELTA[dir].opp;
   let gateId: string | null = null;
@@ -873,8 +1058,8 @@ function addGateBetween(
     gateId,
   });
 
-  fromRoom.walls = computeRoomWalls(fromRoom);
-  toRoom.walls = computeRoomWalls(toRoom);
+  fromRoom.walls = computeRoomWalls(fromRoom, worldSeed);
+  toRoom.walls = computeRoomWalls(toRoom, worldSeed);
 }
 
 export interface WorldGraph {
@@ -986,7 +1171,7 @@ export function expandWorldGraph(
 
     graph.rooms.push(child);
     graph.coordMap.set(`${nx},${nz}`, newIndex);
-    addGateBetween(parent, child, chosenDir, gateTier);
+    addGateBetween(parent, child, chosenDir, gateTier, graph.worldSeed);
 
     modifiedRoomIndices.add(parent.index);
     modifiedRoomIndices.add(child.index);

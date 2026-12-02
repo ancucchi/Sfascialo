@@ -1,20 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  MAX_MAP_ZOOM,
+  MIN_MAP_ZOOM,
+  WEAPON_CATALOG,
+  buildDestroyedBreakdown,
+  buildHudSnapshot,
   canSmashProp,
+  clampMapZoom,
   computeAimDirection,
   computeCameraOrbitOffset,
   computeCameraRelativeMove,
+  computeContextualControls,
+  computeFirstPersonCameraTransform,
+  computeResponsiveMapViewBox,
   createInitialSaveState,
   getLevelFromXp,
   getLevelInfo,
+  getWeaponForLevel,
   parseSaveState,
   resolveCircleAABB,
+  resolveNpcHitAttempt,
   resolveSmashAttempt,
+  resolveWallHitAttempt,
   serializeSaveState,
+  stepCameraZoom,
+  toggleCameraViewMode,
   wallsToAABBs,
 } from './rules';
-import { APP_VERSION } from './version';
+import { APP_AUTHOR_CREDIT, APP_RELEASE_DATE, APP_VERSION } from './version';
 import {
   ROOM_HALF,
   ROOM_SIZE,
@@ -109,13 +123,16 @@ test('different world seeds produce different randomized layouts', () => {
   assert.notEqual(sigA, sigB);
 });
 
-test('save state serialization preserves worldSeed and visited rooms', () => {
+test('save state serialization preserves worldSeed, visited rooms, broken walls and NPCs', () => {
   const s = createInitialSaveState(77777);
   s.xp = 810;
   s.powerLevel = getLevelFromXp(s.xp);
   s.visitedRoomIndices = [0, 1, 3];
   s.unlockedRoomIndices = [0, 1, 2, 3];
   s.destroyedIds = ['r0_mug_0'];
+  s.destroyedWallIds = ['w_0_N_n_0'];
+  s.destroyedNpcIds = ['npc_0_0'];
+  s.wallHpMap = { w_0_S_s_1: 125 };
 
   const restored = parseSaveState(serializeSaveState(s));
   assert.ok(restored);
@@ -123,6 +140,9 @@ test('save state serialization preserves worldSeed and visited rooms', () => {
   assert.equal(restored.powerLevel, 3);
   assert.deepEqual(restored.visitedRoomIndices, [0, 1, 3]);
   assert.deepEqual(restored.destroyedIds, ['r0_mug_0']);
+  assert.deepEqual(restored.destroyedWallIds, ['w_0_N_n_0']);
+  assert.deepEqual(restored.destroyedNpcIds, ['npc_0_0']);
+  assert.equal(restored.wallHpMap.w_0_S_s_1, 125);
   assert.equal(parseSaveState('{"bad":true}'), null);
 });
 
@@ -155,7 +175,9 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
   assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
-  assert.equal(APP_VERSION, '1.3');
+  assert.equal(APP_VERSION, '1.5');
+  assert.match(APP_RELEASE_DATE, /^\d{2} [a-z]+ \d{4}$/);
+  assert.equal(APP_AUTHOR_CREDIT, 'Made by Ancucchi');
 });
 
 test('rooms are richly filled with medium/large objects and zero tiny floor specks', () => {
@@ -176,3 +198,139 @@ test('rooms are richly filled with medium/large objects and zero tiny floor spec
     );
   }
 });
+
+test('camera zoom stepping, first-person toggle, and responsive extended map zoom work properly', () => {
+  assert.ok(stepCameraZoom(1.0, -0.25) < 1.0);
+  assert.ok(stepCameraZoom(1.0, 0.25) > 1.0);
+  assert.equal(stepCameraZoom(0.45, -1.0), 0.42);
+  assert.equal(stepCameraZoom(2.3, 1.0), 2.35);
+
+  assert.equal(toggleCameraViewMode('standard'), 'first_person');
+  assert.equal(toggleCameraViewMode('first_person'), 'standard');
+
+  const fp = computeFirstPersonCameraTransform(2, 3, 1.2, 0, 0);
+  assert.ok(fp.camY > 1.2);
+  assert.ok(fp.lookZ < fp.camZ); // yaw 0 looks North (-Z)
+
+  assert.ok(MIN_MAP_ZOOM <= 0.1);
+  assert.ok(MAX_MAP_ZOOM >= 4.5);
+  assert.equal(clampMapZoom(0.01), MIN_MAP_ZOOM);
+  assert.equal(clampMapZoom(9.0), MAX_MAP_ZOOM);
+
+  const vbSmall = computeResponsiveMapViewBox(500, 350, 800, 600);
+  const vbLarge = computeResponsiveMapViewBox(1300, 750, 1920, 1080);
+  assert.notEqual(vbSmall.width, vbLarge.width);
+  assert.ok(vbLarge.baseScale >= vbSmall.baseScale);
+});
+
+test('walls are subdivided into medium/high HP destructible breach segments', () => {
+  const graph = createInitialWorldGraph(4242, 16);
+  const r0 = graph.rooms[0];
+  assert.ok(r0.walls.length >= 16);
+  for (const w of r0.walls) {
+    const span = Math.max(w.w, w.d);
+    assert.ok(span >= 3.1 && span <= 3.8, `Expected walkable segment span ~3.3-3.75m, got ${span}`);
+    assert.ok(w.tier >= 3 && w.tier <= 8);
+    assert.ok(w.maxHp >= 120);
+  }
+
+  const targetWall = r0.walls[0];
+  const lowState = createInitialSaveState(4242);
+  const locked = resolveWallHitAttempt(lowState, targetWall, targetWall.maxHp, false);
+  assert.equal(locked.outcome, 'locked');
+
+  const strongState = { xp: 15000, powerLevel: 9 };
+  const dmg1 = resolveWallHitAttempt(strongState, targetWall, 600, false);
+  assert.equal(dmg1.outcome, 'damaged');
+  assert.ok(dmg1.remainingHp > 0 && dmg1.remainingHp < 600);
+
+  const broke = resolveWallHitAttempt(strongState, targetWall, 50, true);
+  assert.equal(broke.outcome, 'destroyed');
+  assert.equal(broke.remainingHp, 0);
+  assert.ok(broke.xpGained > 0);
+});
+
+test('rooms spawn multi-tier autonomous NPCs and breakdown stats aggregate by level and type', () => {
+  const graph = createInitialWorldGraph(8888, 16);
+  const allNpcs = graph.rooms.flatMap((r) => r.npcs);
+  assert.ok(allNpcs.length >= 30);
+  assert.ok(allNpcs.some((n) => n.difficulty === 'low'));
+  assert.ok(allNpcs.some((n) => n.difficulty === 'medium'));
+  assert.ok(allNpcs.some((n) => n.difficulty === 'high'));
+
+  const lowNpc = allNpcs.find((n) => n.difficulty === 'low')!;
+  const lockedNpc = resolveNpcHitAttempt({ xp: 0, powerLevel: 1 }, lowNpc, lowNpc.maxHp, false);
+  assert.equal(lockedNpc.outcome, 'locked');
+  const smashedNpc = resolveNpcHitAttempt({ xp: 300, powerLevel: 2 }, lowNpc, lowNpc.maxHp, true);
+  assert.equal(smashedNpc.outcome, 'destroyed');
+
+  const state = createInitialSaveState(8888);
+  const propA = graph.rooms[0].props[0];
+  const propB = graph.rooms[0].props[1];
+  const wallA = graph.rooms[0].walls[0];
+  const npcA = graph.rooms[0].npcs[0];
+  state.destroyedIds = [propA.id, propB.id];
+  state.destroyedWallIds = [wallA.id];
+  state.destroyedNpcIds = [npcA.id];
+
+  const snap = buildHudSnapshot(state, graph);
+  assert.equal(snap.destroyedCount, 4);
+
+  const breakdown = buildDestroyedBreakdown(state, graph);
+  assert.equal(breakdown.total, 4);
+  assert.equal(breakdown.propsTotal, 2);
+  assert.equal(breakdown.wallsTotal, 1);
+  assert.equal(breakdown.npcsTotal, 1);
+  assert.ok(breakdown.byLevel.length >= 1);
+  assert.ok(breakdown.byType.length >= 2);
+});
+
+test('every power level unlocks a unique escalating weapon and first-person remaps A/D/Arrows to turn & Q/E to strafe', () => {
+  assert.equal(WEAPON_CATALOG.length, 12);
+  const seenIds = new Set(WEAPON_CATALOG.map((w) => w.id));
+  assert.equal(seenIds.size, 12);
+
+  const w1 = getWeaponForLevel(1);
+  const w3 = getWeaponForLevel(3);
+  const w5 = getWeaponForLevel(5);
+  const w7 = getWeaponForLevel(7);
+  const w12 = getWeaponForLevel(12);
+  const w15 = getWeaponForLevel(15);
+
+  assert.equal(w1.id, 'hammer');
+  assert.equal(w3.id, 'sledgehammer');
+  assert.equal(w5.id, 'chainsaw');
+  assert.equal(w7.id, 'flamethrower');
+  assert.equal(w12.id, 'seismic_maul');
+  assert.equal(w15.id, 'seismic_maul');
+  assert.ok(w12.chaosScale > w7.chaosScale && w7.chaosScale > w3.chaosScale && w3.chaosScale > w1.chaosScale);
+
+  // Standard 3rd person: A/D/Arrows strafe, Q/E rotate
+  const stdTurnQ = computeContextualControls(new Set(['KeyQ']), 'standard');
+  assert.equal(stdTurnQ.yawTurn, 1);
+  assert.equal(stdTurnQ.inputRight, 0);
+  const stdRightD = computeContextualControls(new Set(['KeyD']), 'standard');
+  assert.equal(stdRightD.inputRight, 1);
+  assert.equal(stdRightD.yawTurn, 0);
+
+  // First-person: A/ArrowLeft turn left (+1), D/ArrowRight turn right (-1), Q/E strafe (-1 / +1)
+  const fpLeftA = computeContextualControls(new Set(['KeyA']), 'first_person');
+  assert.equal(fpLeftA.yawTurn, 1);
+  assert.equal(fpLeftA.inputRight, 0);
+  const fpRightArrow = computeContextualControls(new Set(['ArrowRight']), 'first_person');
+  assert.equal(fpRightArrow.yawTurn, -1);
+  assert.equal(fpRightArrow.inputRight, 0);
+  const fpStrafeQ = computeContextualControls(new Set(['KeyQ']), 'first_person');
+  assert.equal(fpStrafeQ.inputRight, -1);
+  assert.equal(fpStrafeQ.yawTurn, 0);
+  const fpStrafeE = computeContextualControls(new Set(['KeyE']), 'first_person');
+  assert.equal(fpStrafeE.inputRight, 1);
+  assert.equal(fpStrafeE.yawTurn, 0);
+
+  const graph = createInitialWorldGraph(8888, 16);
+  const state = createInitialSaveState(8888);
+  const hud1 = buildHudSnapshot(state, graph);
+  assert.equal(hud1.weaponId, 'hammer');
+  assert.equal(hud1.weaponName, 'Martello da Carpentiere');
+});
+

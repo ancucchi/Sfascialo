@@ -70,7 +70,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               x="76"
               y="46"
               fill="#0f172a"
-              fontFamily="Outfit, system-ui, sans-serif"
+              fontFamily="system-ui, -apple-system, sans-serif"
               fontWeight="800"
               fontSize="38"
               letterSpacing="-0.8"
@@ -81,7 +81,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               x="78"
               y="70"
               fill="#475569"
-              fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+              fontFamily="system-ui, -apple-system, sans-serif"
               fontWeight="600"
               fontSize="14"
             >
@@ -146,7 +146,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Single flat borderless control hint & italic credit footer in bottom safe margin */}
       <div className="flex flex-col gap-1 pointer-events-auto">
         <div className="text-xs font-medium text-slate-600 tracking-wide">
-          WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · Spazio / Click Scatta · G Mappa · Esc Pausa
+          WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Prima Persona · Spazio / Click Scatta · G Mappa · Esc Pausa
         </div>
         <CreditFooter />
       </div>

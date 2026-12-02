@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PropDefinition } from '../game/types';
+import type { NpcDefinition, PropDefinition, WeaponId } from '../game/types';
 
 export interface PlayerRig {
   root: THREE.Group;
@@ -11,6 +11,15 @@ export interface PlayerRig {
   auraRing: THREE.Mesh;
   crownGem: THREE.Mesh;
   jacketMat: THREE.MeshStandardMaterial;
+  weaponSocket: THREE.Group;
+}
+
+export interface WeaponRig {
+  root: THREE.Group;
+  rotor?: THREE.Object3D;
+  piston?: THREE.Object3D;
+  flameCone?: THREE.Object3D;
+  glowBlade?: THREE.Object3D;
 }
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -111,10 +120,13 @@ export function createPlayerCharacter(): PlayerRig {
   const gemGeo = new THREE.OctahedronGeometry(0.09, 0);
   const crownGem = addPart(bodyGroup, gemGeo, goldMat, 0, 1.4, 0);
 
-  // Arms
+  // Arms & Weapon Socket
   const armGeo = new THREE.CapsuleGeometry(0.09, 0.28, 4, 8);
   const leftArm = addPart(bodyGroup, armGeo, jacketMat, -0.42, 0.52, 0, 0, 0, 0.25);
   const rightArm = addPart(bodyGroup, armGeo, jacketMat, 0.42, 0.52, 0, 0, 0, -0.25);
+  const weaponSocket = new THREE.Group();
+  weaponSocket.position.set(0.47, 0.46, 0.26);
+  bodyGroup.add(weaponSocket);
 
   // Power Aura Ring on floor
   const auraGeo = new THREE.RingGeometry(0.54, 0.64, 28);
@@ -140,6 +152,7 @@ export function createPlayerCharacter(): PlayerRig {
     auraRing,
     crownGem,
     jacketMat,
+    weaponSocket,
   };
 }
 
@@ -632,3 +645,306 @@ export function createTreeGroup(scale = 1): THREE.Group {
   g.scale.setScalar(scale);
   return g;
 }
+
+export interface NpcRig {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  leftArm: THREE.Mesh;
+  rightArm: THREE.Mesh;
+  leftFoot: THREE.Mesh;
+  rightFoot: THREE.Mesh;
+}
+
+export function createNpcCharacter(npc: NpcDefinition): NpcRig {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const suitMat = getStdMat(npc.colorHex, 0.45, 0.1);
+  const accentMat = getStdMat(npc.accentHex, 0.35, 0.25);
+  const skinMat = getStdMat('#fde6c4', 0.6, 0.02);
+  const darkMat = getStdMat('#1e293b', 0.4, 0.2);
+
+  const bootGeo = new THREE.BoxGeometry(0.18, 0.14, 0.26);
+  const leftFoot = addPart(bodyGroup, bootGeo, darkMat, -0.14, 0.07, 0.02);
+  const rightFoot = addPart(bodyGroup, bootGeo, darkMat, 0.14, 0.07, 0.02);
+
+  // Torso
+  addPart(bodyGroup, new THREE.CylinderGeometry(0.28, 0.34, 0.56, 10), suitMat, 0, 0.42, 0);
+  // Tie / Collar badge
+  addPart(bodyGroup, new THREE.BoxGeometry(0.1, 0.32, 0.06), accentMat, 0, 0.44, 0.31);
+
+  // Head
+  addPart(bodyGroup, new THREE.SphereGeometry(0.25, 12, 10), skinMat, 0, 0.9, 0);
+  // Eyes facing +Z
+  addPart(bodyGroup, new THREE.SphereGeometry(0.035, 6, 6), darkMat, -0.09, 0.92, 0.22, 0, 0, 0, false);
+  addPart(bodyGroup, new THREE.SphereGeometry(0.035, 6, 6), darkMat, 0.09, 0.92, 0.22, 0, 0, 0, false);
+
+  // Arms
+  const armGeo = new THREE.CapsuleGeometry(0.075, 0.24, 4, 6);
+  const leftArm = addPart(bodyGroup, armGeo, suitMat, -0.36, 0.48, 0, 0, 0, 0.2);
+  const rightArm = addPart(bodyGroup, armGeo, suitMat, 0.36, 0.48, 0, 0, 0, -0.2);
+
+  // Difficulty-distinct visual accessories & floor ring
+  if (npc.difficulty === 'low') {
+    // Cap + clipboard
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.24, 0.26, 0.1, 10), accentMat, 0, 1.11, 0);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.24, 0.04, 0.16), accentMat, 0, 1.09, 0.22);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.22, 0.28, 0.04), accentMat, 0.42, 0.45, 0.2);
+  } else if (npc.difficulty === 'medium') {
+    // Tech visor + shoulder pads + tablet
+    addPart(bodyGroup, new THREE.BoxGeometry(0.38, 0.11, 0.12), accentMat, 0, 0.92, 0.19);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.76, 0.1, 0.26), suitMat, 0, 0.66, 0);
+  } else {
+    // Executive gold crown + shoulder armor + power ring
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.22, 0.18, 0.18, 6), accentMat, 0, 1.18, 0);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.84, 0.14, 0.32), accentMat, 0, 0.67, 0);
+  }
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: npc.accentHex,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 20), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.025;
+  root.add(ring);
+
+  root.scale.setScalar(npc.scale);
+  return { root, bodyGroup, leftArm, rightArm, leftFoot, rightFoot };
+}
+
+export function createWeaponMesh(weaponId: WeaponId): WeaponRig {
+  const root = new THREE.Group();
+  const handleWood = getStdMat('#a16227', 0.78, 0.04);
+  const darkGrip = getStdMat('#1e293b', 0.82, 0.12);
+  const steelMat = getStdMat('#cbd5e1', 0.22, 0.85);
+  const darkIron = getStdMat('#334155', 0.36, 0.72);
+  const brassMat = getStdMat('#f59e0b', 0.28, 0.78);
+  const warningOrange = getStdMat('#f97316', 0.42, 0.18);
+  const crimsonMat = getStdMat('#dc2626', 0.38, 0.22);
+  const tealIndustrial = getStdMat('#0d9488', 0.38, 0.28);
+
+  switch (weaponId) {
+    case 'hammer': {
+      // Lv. 1: Classic chunky carpenter hammer (points +Z / +Y)
+      addPart(root, new THREE.CylinderGeometry(0.038, 0.045, 0.64, 8), handleWood, 0, 0.24, 0.06, 0.22, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.052, 0.052, 0.22, 8), darkGrip, 0, 0.02, 0.01, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.14, 0.13, 0.36), steelMat, 0, 0.56, 0.14, 0.22, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.068, 0.068, 0.08, 10), steelMat, 0, 0.54, 0.32, Math.PI / 2 + 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.12, 0.05, 0.14), darkIron, 0, 0.58, -0.04, -0.25, 0, 0);
+      return { root };
+    }
+
+    case 'crowbar': {
+      // Lv. 2: Heavy red forged crowbar with hooked steel tip
+      addPart(root, new THREE.CylinderGeometry(0.042, 0.044, 0.82, 8), crimsonMat, 0, 0.32, 0.08, 0.25, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.052, 0.052, 0.24, 8), darkGrip, 0, 0.02, 0.0, 0.25, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.09, 0.12, 0.26), steelMat, 0, 0.72, 0.24, 0.55, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.1, 0.045, 0.16), steelMat, 0, 0.66, 0.36, 1.05, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.08, 0.07, 0.12), darkIron, 0, -0.08, -0.03, -0.35, 0, 0);
+      return { root };
+    }
+
+    case 'sledgehammer': {
+      // Lv. 3: Oversized two-handed demolition sledgehammer
+      addPart(root, new THREE.CylinderGeometry(0.048, 0.054, 1.02, 10), handleWood, 0, 0.4, 0.08, 0.22, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.062, 0.062, 0.3, 10), darkGrip, 0, 0.04, 0.0, 0.22, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.07, 0.07, 0.12, 10), brassMat, 0, 0.82, 0.17, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.28, 0.24, 0.52), darkIron, 0, 0.92, 0.22, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.3, 0.26, 0.1), warningOrange, 0, 0.92, 0.22, 0.22, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.14, 0.13, 0.08, 8), steelMat, 0, 0.88, 0.49, Math.PI / 2 + 0.22, 0, 0);
+      return { root };
+    }
+
+    case 'double_axe': {
+      // Lv. 4: Heavy double-bladed fire axe
+      addPart(root, new THREE.CylinderGeometry(0.046, 0.052, 1.04, 10), darkGrip, 0, 0.42, 0.08, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.14, 0.22, 0.16), crimsonMat, 0, 0.88, 0.18, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.05, 0.34, 0.32), steelMat, 0, 0.9, 0.34, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.05, 0.34, 0.32), steelMat, 0, 0.86, 0.02, 0.22, 0, 0);
+      // Bright bevel edge highlights
+      addPart(root, new THREE.BoxGeometry(0.025, 0.38, 0.07), getStdMat('#f8fafc', 0.12, 0.9), 0, 0.92, 0.49, 0.22, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.025, 0.38, 0.07), getStdMat('#f8fafc', 0.12, 0.9), 0, 0.84, -0.13, 0.22, 0, 0);
+      return { root };
+    }
+
+    case 'chainsaw': {
+      // Lv. 5: Giant industrial orange chainsaw with vibrating toothed chain bar
+      addPart(root, new THREE.BoxGeometry(0.28, 0.26, 0.46), warningOrange, 0, 0.18, 0.12);
+      addPart(root, new THREE.BoxGeometry(0.22, 0.16, 0.18), darkGrip, 0, 0.2, -0.14);
+      addPart(root, new THREE.TorusGeometry(0.14, 0.025, 6, 12, Math.PI), darkGrip, 0, 0.31, 0.18);
+      addPart(root, new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8), darkIron, 0.16, 0.22, 0.06, 0, 0, Math.PI / 2);
+      // Long bar + rotating chain rotor
+      addPart(root, new THREE.BoxGeometry(0.04, 0.16, 0.82), steelMat, 0, 0.16, 0.72);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 0.16, 0.72);
+      for (let i = -3; i <= 3; i++) {
+        addPart(rotor, new THREE.BoxGeometry(0.07, 0.21, 0.06), darkIron, 0, 0, i * 0.11);
+      }
+      addPart(rotor, new THREE.CylinderGeometry(0.095, 0.095, 0.065, 10), crimsonMat, 0, 0, 0.4, 0, 0, Math.PI / 2);
+      root.add(rotor);
+      return { root, rotor };
+    }
+
+    case 'jackhammer': {
+      // Lv. 6: Heavy yellow/black pneumatic jackhammer with reciprocating chisel piston
+      addPart(root, new THREE.BoxGeometry(0.32, 0.44, 0.28), brassMat, 0, 0.32, 0.12, 0.25, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.54, 0.07, 0.07), darkGrip, 0, 0.55, 0.08, 0.25, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.09, 0.11, 0.32, 10), darkIron, 0, 0.14, 0.24, 0.25, 0, 0);
+      const piston = new THREE.Group();
+      piston.position.set(0, 0.02, 0.34);
+      addPart(piston, new THREE.CylinderGeometry(0.055, 0.045, 0.56, 8), steelMat, 0, -0.18, 0.05, 0.25, 0, 0);
+      addPart(piston, new THREE.ConeGeometry(0.065, 0.18, 6), warningOrange, 0, -0.48, 0.12, Math.PI + 0.25, 0, 0);
+      root.add(piston);
+      return { root, piston };
+    }
+
+    case 'flamethrower': {
+      // Lv. 7: Twin-tank industrial flamethrower with animated volumetric flame cone
+      addPart(root, new THREE.CylinderGeometry(0.11, 0.11, 0.48, 10), crimsonMat, -0.12, 0.22, -0.05, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.11, 0.11, 0.48, 10), crimsonMat, 0.12, 0.22, -0.05, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.28, 0.16, 0.52), darkIron, 0, 0.22, 0.24);
+      addPart(root, new THREE.CylinderGeometry(0.055, 0.065, 0.56, 10), steelMat, 0, 0.24, 0.62, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.085, 0.065, 0.14, 10), brassMat, 0, 0.24, 0.92, Math.PI / 2, 0, 0);
+      // Pilot spark tip
+      const pilotMat = getStdMat('#fbbf24', 0.1, 0.0, { emissive: '#f97316', emissiveIntensity: 1.4 });
+      addPart(root, new THREE.SphereGeometry(0.075, 8, 8), pilotMat, 0, 0.24, 1.0, 0, 0, 0, false);
+
+      const flameCone = new THREE.Group();
+      flameCone.position.set(0, 0.24, 1.02);
+      const outerFlameMat = new THREE.MeshBasicMaterial({
+        color: '#ff5500',
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      const innerFlameMat = new THREE.MeshBasicMaterial({
+        color: '#fde047',
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      });
+      const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.55, 10), outerFlameMat);
+      outerCone.rotation.x = Math.PI / 2;
+      outerCone.position.z = 0.75;
+      const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.1, 8), innerFlameMat);
+      innerCone.rotation.x = Math.PI / 2;
+      innerCone.position.z = 0.52;
+      flameCone.add(outerCone);
+      flameCone.add(innerCone);
+      flameCone.scale.setScalar(0.35);
+      root.add(flameCone);
+      return { root, flameCone };
+    }
+
+    case 'circular_saw': {
+      // Lv. 8: High-RPM cyan/steel turbo circular buzzsaw
+      addPart(root, new THREE.BoxGeometry(0.24, 0.26, 0.56), getStdMat('#0284c7', 0.32, 0.35), 0, 0.22, 0.15);
+      addPart(root, new THREE.BoxGeometry(0.16, 0.18, 0.2), darkGrip, 0, 0.2, -0.14);
+      addPart(root, new THREE.CylinderGeometry(0.08, 0.08, 0.22, 10), darkIron, 0, 0.22, 0.45, 0, 0, Math.PI / 2);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 0.22, 0.68);
+      addPart(rotor, new THREE.CylinderGeometry(0.38, 0.38, 0.035, 18), steelMat, 0, 0, 0, 0, 0, Math.PI / 2);
+      const cyanGlow = getStdMat('#38bdf8', 0.15, 0.2, { emissive: '#06b6d4', emissiveIntensity: 0.9 });
+      addPart(rotor, new THREE.CylinderGeometry(0.14, 0.14, 0.055, 12), cyanGlow, 0, 0, 0, 0, 0, Math.PI / 2);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        addPart(rotor, new THREE.BoxGeometry(0.05, 0.1, 0.08), darkIron, 0, Math.sin(a) * 0.39, Math.cos(a) * 0.39, a, 0, 0);
+      }
+      root.add(rotor);
+      return { root, rotor };
+    }
+
+    case 'drill': {
+      // Lv. 9: Heavy wall-breaker helical mining drill
+      addPart(root, new THREE.BoxGeometry(0.32, 0.3, 0.5), tealIndustrial, 0, 0.24, 0.1);
+      addPart(root, new THREE.CylinderGeometry(0.14, 0.16, 0.24, 10), darkIron, 0, 0.24, 0.42, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.46, 0.08, 0.08), darkGrip, 0, 0.4, 0.1);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 0.24, 0.55);
+      addPart(rotor, new THREE.ConeGeometry(0.22, 0.92, 10), steelMat, 0, 0, 0.45, Math.PI / 2, 0, 0);
+      // Spiraled auger collars
+      for (let i = 0; i < 4; i++) {
+        addPart(
+          rotor,
+          new THREE.TorusGeometry(0.18 - i * 0.032, 0.028, 6, 12),
+          brassMat,
+          0,
+          0,
+          0.14 + i * 0.2,
+          0.25,
+          0.18,
+          i * 0.8,
+        );
+      }
+      root.add(rotor);
+      return { root, rotor };
+    }
+
+    case 'rocket_launcher': {
+      // Lv. 10: Heavy corporate quad-striped rocket launcher with blast flare
+      addPart(root, new THREE.CylinderGeometry(0.18, 0.18, 1.15, 12), getStdMat('#3f6212', 0.48, 0.22), 0, 0.26, 0.3, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.21, 0.21, 0.16, 12), brassMat, 0, 0.26, 0.85, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.2, 0.2, 0.14, 12), darkIron, 0, 0.26, -0.25, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.1, 0.16, 0.22), darkGrip, 0.18, 0.36, 0.35);
+      addPart(root, new THREE.ConeGeometry(0.13, 0.28, 8), crimsonMat, 0, 0.26, 0.94, Math.PI / 2, 0, 0);
+
+      const flameCone = new THREE.Group();
+      flameCone.position.set(0, 0.26, 1.05);
+      const blastMat = new THREE.MeshBasicMaterial({
+        color: '#f97316',
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      });
+      const blastMesh = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), blastMat);
+      flameCone.add(blastMesh);
+      flameCone.scale.setScalar(0.01);
+      root.add(flameCone);
+      return { root, flameCone };
+    }
+
+    case 'laser_sword': {
+      // Lv. 11: Overcharged hyper-plasma laser sword
+      addPart(root, new THREE.CylinderGeometry(0.055, 0.065, 0.34, 10), darkIron, 0, 0.16, 0.04, 0.18, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.26, 0.07, 0.12), steelMat, 0, 0.34, 0.08, 0.18, 0, 0);
+      const glowBlade = new THREE.Group();
+      glowBlade.position.set(0, 0.38, 0.1);
+      glowBlade.rotation.x = 0.18;
+      const coreMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: '#c026d3',
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+      });
+      addPart(glowBlade, new THREE.CylinderGeometry(0.036, 0.042, 1.15, 8), coreMat, 0, 0.58, 0, 0, 0, 0, false);
+      addPart(glowBlade, new THREE.CylinderGeometry(0.085, 0.095, 1.18, 10), auraMat, 0, 0.58, 0, 0, 0, 0, false);
+      root.add(glowBlade);
+      return { root, glowBlade };
+    }
+
+    case 'seismic_maul': {
+      // Lv. 12+: Colossal cosmic seismic maul with spinning plasma core
+      addPart(root, new THREE.CylinderGeometry(0.055, 0.065, 1.18, 10), darkGrip, 0, 0.45, 0.08, 0.2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.36, 0.32, 0.64), darkIron, 0, 1.05, 0.24, 0.2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.39, 0.34, 0.18), crimsonMat, 0, 1.05, 0.24, 0.2, 0, 0);
+      const plasmaMat = getStdMat('#38bdf8', 0.1, 0.1, { emissive: '#38bdf8', emissiveIntensity: 1.5 });
+      addPart(root, new THREE.CylinderGeometry(0.18, 0.16, 0.1, 8), plasmaMat, 0, 1.0, 0.58, Math.PI / 2 + 0.2, 0, 0, false);
+      addPart(root, new THREE.CylinderGeometry(0.18, 0.16, 0.1, 8), plasmaMat, 0, 1.1, -0.1, Math.PI / 2 + 0.2, 0, 0, false);
+
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 1.05, 0.24);
+      const ringMat = new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.85 });
+      addPart(rotor, new THREE.TorusGeometry(0.34, 0.035, 8, 16), ringMat, 0, 0, 0, 0, 0, 0, false);
+      addPart(rotor, new THREE.OctahedronGeometry(0.16, 0), plasmaMat, 0, 0.26, 0, 0, 0, 0, false);
+      root.add(rotor);
+      return { root, rotor, glowBlade: rotor };
+    }
+  }
+}
+

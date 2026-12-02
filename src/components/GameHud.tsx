@@ -1,11 +1,22 @@
 import React from 'react';
-import { Volume2, VolumeX, Music, Pause, Lock, Sparkles, Map as MapIcon } from 'lucide-react';
-import type { GameHudSnapshot } from '../game/types';
+import {
+  Volume2,
+  VolumeX,
+  Music,
+  Pause,
+  Lock,
+  Sparkles,
+  Map as MapIcon,
+  Layers,
+  Hammer,
+} from 'lucide-react';
+import type { CameraViewMode, GameHudSnapshot } from '../game/types';
 import type { FloatingCue } from '../three/SmashWorld';
 import { CreditFooter } from './CreditFooter';
 
 interface GameHudProps {
   hud: GameHudSnapshot;
+  viewMode: CameraViewMode;
   musicMuted: boolean;
   sfxMuted: boolean;
   floatingCues: FloatingCue[];
@@ -14,12 +25,14 @@ interface GameHudProps {
   onToggleMusic: () => void;
   onToggleSfx: () => void;
   onOpenMap: () => void;
+  onOpenStats: () => void;
   onPause: () => void;
   onDashClick: () => void;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
   hud,
+  viewMode,
   musicMuted,
   sfxMuted,
   floatingCues,
@@ -28,6 +41,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleMusic,
   onToggleSfx,
   onOpenMap,
+  onOpenStats,
   onPause,
   onDashClick,
 }) => {
@@ -49,6 +63,14 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none">
+      {/* Subtle First-Person Crosshair */}
+      {viewMode === 'first_person' && (
+        <div
+          aria-hidden="true"
+          className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-orange-500/80 bg-white/40 pointer-events-none"
+        />
+      )}
+
       {/* Floating projected 3D cues (+XP / Locked Tier) */}
       {floatingCues.map((cue) => (
         <div
@@ -73,7 +95,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       <div className="flex items-start justify-between p-4 md:p-5 gap-4">
         {/* Top-Left Power & Current Room Cluster */}
         <div
-          className="pointer-events-auto rounded-xl px-4 py-3 shadow-sm border border-slate-900/10 min-w-[255px] max-w-[330px]"
+          className="pointer-events-auto rounded-xl px-4 py-3 shadow-sm border border-slate-900/10 min-w-[245px] max-w-[330px]"
           style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
         >
           <div className="flex items-baseline justify-between gap-3">
@@ -88,12 +110,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.levelTitle}
               </span>
             </div>
-            <span
-              className="text-xs font-semibold text-slate-600 font-mono-num"
-              data-testid="hud-smashed"
-            >
-              {hud.destroyedCount} distrutti
-            </span>
+            {viewMode === 'first_person' && (
+              <span className="text-[11px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded">
+                1ª Persona
+              </span>
+            )}
           </div>
 
           <div className="mt-2 h-2 w-full rounded-full bg-slate-200 overflow-hidden">
@@ -113,10 +134,30 @@ export const GameHud: React.FC<GameHudProps> = ({
                 : 'Infinito'}
             </span>
           </div>
+
+          <div
+            className="mt-2 pt-2 border-t border-slate-900/10 flex items-center justify-between gap-2 text-xs"
+            data-testid="hud-weapon"
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rounded-sm shrink-0 border border-slate-900/15"
+                style={{ backgroundColor: hud.weaponAccentColor }}
+              />
+              <Hammer className="w-3.5 h-3.5 text-slate-700 shrink-0" />
+              <span className="font-bold text-slate-900 truncate">
+                {hud.weaponName}
+              </span>
+            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
+              Arma Lv.{Math.min(12, hud.powerLevel)}
+            </span>
+          </div>
         </div>
 
-        {/* Top-Right Utility Controls (including Mappa!) */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        {/* Top-Right Utility Controls & Clickable Destroyed Counter Badge */}
+        <div className="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
           {saveIndicator && (
             <span
               className="text-xs font-semibold text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-900/10"
@@ -125,6 +166,26 @@ export const GameHud: React.FC<GameHudProps> = ({
               Salvato
             </span>
           )}
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="destroyed-counter-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenStats();
+            }}
+            aria-label={`Totale elementi distrutti: ${hud.destroyedCount}. Apri riepilogo dettagliato`}
+            title="Apri dettaglio elementi distrutti per livello e tipologia"
+            className="h-10 px-3.5 rounded-xl flex items-center gap-2 border border-orange-300/80 text-slate-900 hover:bg-white transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+            style={{ backgroundColor: 'rgba(255, 250, 242, 0.96)' }}
+          >
+            <Layers className="w-4 h-4 text-orange-600 shrink-0" />
+            <span className="font-display font-extrabold text-sm text-orange-700 font-mono-num">
+              {hud.destroyedCount}
+            </span>
+            <span className="text-xs font-semibold text-slate-700">distrutti</span>
+          </button>
 
           <button
             type="button"
@@ -210,7 +271,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Bottom Compact Exploration Counter & Controls Hint */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 w-full max-w-2xl px-4 pointer-events-none">
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 w-full max-w-4xl px-4 pointer-events-none">
         <div className="flex items-center gap-3 pointer-events-auto md:hidden">
           <button
             type="button"
@@ -221,7 +282,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             }}
             className="px-5 py-2.5 rounded-xl bg-orange-600 text-white font-display font-bold text-sm shadow-md active:scale-95"
           >
-            Scatta & Distruggi
+            Scatta &amp; Distruggi
           </button>
         </div>
 
@@ -235,10 +296,16 @@ export const GameHud: React.FC<GameHudProps> = ({
           <span>{hud.currentRoomSubtitle}</span>
         </div>
 
-        <div className="text-[11px] font-medium text-slate-700/80 text-center">
-          WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · Spazio / Click Scatta · G Mappa · Esc Pausa
+        <div
+          className="px-3 py-1 rounded-lg border border-slate-900/10 text-[11px] font-medium text-slate-700 text-center leading-snug shadow-sm"
+          style={{ backgroundColor: 'rgba(255, 252, 247, 0.86)' }}
+          data-testid="controls-legend"
+        >
+          {viewMode === 'first_person'
+            ? 'W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota Vista · Q / E Muovi di Lato · , / . Zoom · - 3ª Persona · Spazio / Click Attacca · G Mappa · Esc Pausa'
+            : 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Prima Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'}
         </div>
-        <CreditFooter className="pointer-events-auto justify-center" />
+        <CreditFooter className="pointer-events-auto justify-center px-2.5 py-0.5 rounded-md border border-slate-900/10 bg-[#fffcf7]/85 shadow-sm" />
       </div>
     </div>
   );

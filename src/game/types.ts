@@ -79,8 +79,60 @@ export type PropKind =
   | 'truck'
   | 'forklift';
 
+export type CameraViewMode = 'standard' | 'first_person';
+
+export type WeaponId =
+  | 'hammer'
+  | 'crowbar'
+  | 'sledgehammer'
+  | 'double_axe'
+  | 'chainsaw'
+  | 'jackhammer'
+  | 'flamethrower'
+  | 'circular_saw'
+  | 'drill'
+  | 'rocket_launcher'
+  | 'laser_sword'
+  | 'seismic_maul';
+
+export type WeaponAnimationStyle = 'swing' | 'thrust' | 'spin' | 'flame' | 'slam';
+
+export interface WeaponDefinition {
+  id: WeaponId;
+  level: number;
+  name: string;
+  shortLabel: string;
+  style: WeaponAnimationStyle;
+  accentColor: string;
+  flashColor: string;
+  shockwaveColor: string;
+  shockwaveRings: number;
+  chaosScale: number;
+  scale: number;
+}
+
+export type NpcDifficulty = 'low' | 'medium' | 'high';
+
+export interface NpcDefinition {
+  id: string;
+  roomIndex: number;
+  difficulty: NpcDifficulty;
+  tier: number;
+  maxHp: number;
+  xp: number;
+  label: string;
+  speed: number;
+  radius: number;
+  startX: number;
+  startZ: number;
+  colorHex: string;
+  accentHex: string;
+  scale: number;
+}
+
 export interface WallSegment {
   id: string;
+  edge: CardinalDir;
   x: number;
   z: number;
   w: number;
@@ -88,6 +140,10 @@ export interface WallSegment {
   h: number;
   color: string;
   isHedge?: boolean;
+  tier: number;
+  maxHp: number;
+  xp: number;
+  label: string;
 }
 
 export interface PropDefinition {
@@ -136,6 +192,7 @@ export interface RoomCell {
   connections: RoomConnection[];
   walls: WallSegment[];
   props: PropDefinition[];
+  npcs: NpcDefinition[];
 }
 
 export interface LevelThreshold {
@@ -157,6 +214,9 @@ export interface SaveState {
   playerPos: { x: number; y: number; z: number };
   playerRotY: number;
   destroyedIds: string[];
+  destroyedWallIds: string[];
+  destroyedNpcIds: string[];
+  wallHpMap: Record<string, number>;
   visitedRoomIndices: number[];
   unlockedRoomIndices: number[];
   musicMuted: boolean;
@@ -183,12 +243,42 @@ export interface GameHudSnapshot {
   xpToNext: number | null;
   score: number;
   destroyedCount: number;
+  destroyedPropsCount: number;
+  destroyedWallsCount: number;
+  destroyedNpcsCount: number;
   discoveredPropsCount: number;
   currentRoomIndex: number;
   currentRoomName: string;
   currentRoomSubtitle: string;
   visitedRoomsCount: number;
   unlockedRoomsCount: number;
+  weaponId: WeaponId;
+  weaponName: string;
+  weaponAccentColor: string;
+}
+
+export interface BreakdownTypeEntry {
+  category: 'Oggetti' | 'Personaggi Mobili' | 'Muri e Barriere';
+  label: string;
+  tier: number;
+  count: number;
+}
+
+export interface BreakdownLevelEntry {
+  tier: number;
+  totalCount: number;
+  propsCount: number;
+  npcsCount: number;
+  wallsCount: number;
+}
+
+export interface DestroyedBreakdown {
+  total: number;
+  propsTotal: number;
+  npcsTotal: number;
+  wallsTotal: number;
+  byLevel: BreakdownLevelEntry[];
+  byType: BreakdownTypeEntry[];
 }
 
 export interface MapRoomSummary {
@@ -203,6 +293,8 @@ export interface MapRoomSummary {
   unlocked: boolean;
   smashedProps: number;
   totalProps: number;
+  brokenWallsCount: number;
+  aliveNpcsCount: number;
   connections: {
     dir: CardinalDir;
     targetIndex: number;

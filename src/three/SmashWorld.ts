@@ -2,21 +2,33 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { CozyAudioEngine } from '../audio/cozyAudio';
 import {
+  DEFAULT_CAMERA_ZOOM,
   computeAimDirection,
   computeCameraOrbitOffset,
   computeCameraRelativeMove,
+  computeContextualControls,
+  computeFirstPersonCameraTransform,
   getLevelInfo,
+  getWeaponForLevel,
   propToAABB,
   resolveCircleAABB,
+  resolveNpcHitAttempt,
   resolveSmashAttempt,
-  wallsToAABBs,
+  resolveWallHitAttempt,
+  stepCameraZoom,
+  toggleCameraViewMode,
+  wallToAABB,
   type AABBBox,
 } from '../game/rules';
 import type {
+  CameraViewMode,
   MapRoomSummary,
+  NpcDefinition,
   PropDefinition,
   RoomCell,
   SaveState,
+  WallSegment,
+  WeaponDefinition,
 } from '../game/types';
 import {
   ROOM_SIZE,
@@ -32,11 +44,15 @@ import {
   createWoodFloorTexture,
 } from './proceduralTextures';
 import {
+  createNpcCharacter,
   createPlayerCharacter,
   createPropMesh,
   createTreeGroup,
+  createWeaponMesh,
   getStdMat,
+  type NpcRig,
   type PlayerRig,
+  type WeaponRig,
 } from './propModels';
 
 export type GameMode = 'title' | 'playing' | 'paused';
@@ -61,6 +77,7 @@ export interface WorldCallbacks {
     title: string;
     subtitle: string;
   }) => void;
+  onCameraChange?: (viewMode: CameraViewMode, zoom: number) => void;
 }
 
 interface PropRuntime {
@@ -72,12 +89,44 @@ interface PropRuntime {
   lockedCooldown: number;
 }
 
+interface WallRuntime {
+  def: WallSegment;
+  group: THREE.Group;
+  crackLow: THREE.Mesh | null;
+  crackHigh: THREE.Mesh | null;
+  aabb: AABBBox;
+  hp: number;
+  destroyed: boolean;
+  wobbleTimer: number;
+  hitCooldown: number;
+  lockedCooldown: number;
+}
+
+interface NpcRuntime {
+  def: NpcDefinition;
+  rig: NpcRig;
+  x: number;
+  z: number;
+  rotY: number;
+  targetX: number;
+  targetZ: number;
+  waypointTimer: number;
+  walkDistance: number;
+  hp: number;
+  destroyed: boolean;
+  wobbleTimer: number;
+  hitCooldown: number;
+  lockedCooldown: number;
+}
+
 interface RoomMount {
   cell: RoomCell;
   rootGroup: THREE.Group;
   wallGroup: THREE.Group;
+  wallRuntimes: WallRuntime[];
   wallBoxes: AABBBox[];
   propRuntimes: PropRuntime[];
+  npcRuntimes: NpcRuntime[];
 }
 
 interface DebrisSlot {
@@ -97,6 +146,30 @@ interface DebrisSlot {
   vry: number;
   vrz: number;
   scale: number;
+}
+
+interface ShockwaveSlot {
+  active: boolean;
+  age: number;
+  maxAge: number;
+  maxScale: number;
+  mesh: THREE.Mesh;
+}
+
+interface FlashPopSlot {
+  active: boolean;
+  age: number;
+  maxAge: number;
+  maxScale: number;
+  mesh: THREE.Mesh;
+}
+
+interface ScorchSlot {
+  active: boolean;
+  age: number;
+  maxAge: number;
+  baseScale: number;
+  mesh: THREE.Mesh;
 }
 
 const _v1 = new THREE.Vector3();
@@ -126,6 +199,20 @@ export class SmashWorld {
   private smashRing!: THREE.Mesh;
   private smashRingTimer = 0;
 
+  private equippedWeapon: WeaponDefinition = getWeaponForLevel(1);
+  private thirdPersonWeapon: WeaponRig | null = null;
+  private fpWeaponRoot!: THREE.Group;
+  private fpWeaponRig: WeaponRig | null = null;
+  private swingArc!: THREE.Mesh;
+  private swingTimer = 0;
+  private weaponTime = 0;
+  private shockwaves: ShockwaveSlot[] = [];
+  private shockwaveCursor = 0;
+  private flashPops: FlashPopSlot[] = [];
+  private flashPopCursor = 0;
+  private scorches: ScorchSlot[] = [];
+  private scorchCursor = 0;
+
   private graph!: WorldGraph;
   private roomMounts = new Map<number, RoomMount>();
   private floorMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -153,6 +240,19 @@ export class SmashWorld {
   private tourTime = 0;
   private cameraYaw = 0;
   private targetCameraYaw = 0;
+  private cameraPitch = -0.05;
+  private targetCameraPitch = -0.05;
+  private cameraZoom = DEFAULT_CAMERA_ZOOM;
+  private targetCameraZoom = DEFAULT_CAMERA_ZOOM;
+  private viewMode: CameraViewMode = 'standard';
+  private dragLook = {
+    active: false,
+    moved: 0,
+    startX: 0,
+    startY: 0,
+    startYaw: 0,
+    startPitch: -0.05,
+  };
   private raycaster = new THREE.Raycaster();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private ndcVec = new THREE.Vector2();
@@ -179,6 +279,7 @@ export class SmashWorld {
     this.initRendererAndScene();
     this.buildPlayer();
     this.buildDebrisPool();
+    this.buildChaosPools();
     this.rebuildWorldFromSeed(this.saveState);
     this.bindEvents();
 
@@ -238,9 +339,10 @@ export class SmashWorld {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.3, 190);
+    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.08, 190);
     this.camera.position.set(8, 16, 18);
     this.camera.lookAt(0, 0, 0);
+    this.scene.add(this.camera);
 
     const hemi = new THREE.HemisphereLight('#dff2fe', '#a89078', 0.62);
     hemi.position.set(0, 30, 0);
@@ -300,25 +402,94 @@ export class SmashWorld {
     return mat;
   }
 
-  private buildRoomWallsGroup(cell: RoomCell): THREE.Group {
+  private isWallBreachedByTwin(w: WallSegment): boolean {
+    const destroyedSet = new Set(this.saveState.destroyedWallIds);
+    if (destroyedSet.has(w.id)) return true;
+    for (const mount of this.roomMounts.values()) {
+      for (const wr of mount.wallRuntimes) {
+        if (!wr.destroyed && !destroyedSet.has(wr.def.id)) continue;
+        if (Math.hypot(wr.def.x - w.x, wr.def.z - w.z) < 0.78) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private buildRoomWallRuntimes(cell: RoomCell): {
+    wallGroup: THREE.Group;
+    wallRuntimes: WallRuntime[];
+    wallBoxes: AABBBox[];
+  } {
     const wallGroup = new THREE.Group();
     const trimMat = getStdMat('#64748b', 0.5, 0.2);
+    const crackMat = getStdMat('#334155', 0.9, 0.05);
+    const wallRuntimes: WallRuntime[] = [];
 
     for (const w of cell.walls) {
+      const segGroup = new THREE.Group();
       const mat = getStdMat(w.isHedge ? '#4f854f' : w.color, w.isHedge ? 0.85 : 0.72, 0.02);
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), mat);
       mesh.position.set(w.x, w.h / 2, w.z);
       mesh.castShadow = !this.isSoftwareGl;
       mesh.receiveShadow = true;
-      wallGroup.add(mesh);
+      segGroup.add(mesh);
 
       if (!w.isHedge) {
         const trim = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.02, 0.14, w.d + 0.02), trimMat);
         trim.position.set(w.x, 0.07, w.z);
-        wallGroup.add(trim);
+        segGroup.add(trim);
       }
+
+      // Crack indicators revealed as wall HP drops
+      const isHoriz = w.w >= w.d;
+      const crackLow = new THREE.Mesh(
+        new THREE.BoxGeometry(isHoriz ? w.w * 0.48 : w.w + 0.04, 0.1, isHoriz ? w.d + 0.04 : w.d * 0.48),
+        crackMat,
+      );
+      crackLow.position.set(w.x, w.h * 0.42, w.z);
+      crackLow.rotation.z = isHoriz ? 0.32 : 0;
+      crackLow.rotation.x = isHoriz ? 0 : 0.32;
+
+      const crackHigh = new THREE.Mesh(
+        new THREE.BoxGeometry(isHoriz ? w.w * 0.62 : w.w + 0.05, 0.12, isHoriz ? w.d + 0.05 : w.d * 0.62),
+        crackMat,
+      );
+      crackHigh.position.set(w.x, w.h * 0.62, w.z);
+      crackHigh.rotation.z = isHoriz ? -0.38 : 0;
+      crackHigh.rotation.x = isHoriz ? 0 : -0.38;
+
+      const savedHp = this.saveState.wallHpMap[w.id];
+      const hp = typeof savedHp === 'number' ? Math.min(w.maxHp, savedHp) : w.maxHp;
+      const broken = this.isWallBreachedByTwin(w) || hp <= 0;
+
+      crackLow.visible = !broken && hp < w.maxHp * 0.72;
+      crackHigh.visible = !broken && hp < w.maxHp * 0.38;
+      segGroup.add(crackLow);
+      segGroup.add(crackHigh);
+      segGroup.visible = !broken;
+      wallGroup.add(segGroup);
+
+      wallRuntimes.push({
+        def: w,
+        group: segGroup,
+        crackLow,
+        crackHigh,
+        aabb: wallToAABB(w),
+        hp: broken ? 0 : hp,
+        destroyed: broken,
+        wobbleTimer: 0,
+        hitCooldown: 0,
+        lockedCooldown: 0,
+      });
     }
-    return wallGroup;
+
+    const wallBoxes = wallRuntimes.filter((wr) => !wr.destroyed).map((wr) => wr.aabb);
+    return { wallGroup, wallRuntimes, wallBoxes };
+  }
+
+  private refreshMountWallBoxes(mount: RoomMount): void {
+    mount.wallBoxes = mount.wallRuntimes.filter((wr) => !wr.destroyed).map((wr) => wr.aabb);
   }
 
   private mountRoomCell(cell: RoomCell): void {
@@ -331,10 +502,11 @@ export class SmashWorld {
           (obj as THREE.Mesh).geometry?.dispose();
         }
       });
-      const newWallGroup = this.buildRoomWallsGroup(cell);
-      existing.rootGroup.add(newWallGroup);
-      existing.wallGroup = newWallGroup;
-      existing.wallBoxes = wallsToAABBs(cell.walls);
+      const built = this.buildRoomWallRuntimes(cell);
+      existing.rootGroup.add(built.wallGroup);
+      existing.wallGroup = built.wallGroup;
+      existing.wallRuntimes = built.wallRuntimes;
+      existing.wallBoxes = built.wallBoxes;
       return;
     }
 
@@ -366,8 +538,8 @@ export class SmashWorld {
       rootGroup.add(tree);
     }
 
-    const wallGroup = this.buildRoomWallsGroup(cell);
-    rootGroup.add(wallGroup);
+    const builtWalls = this.buildRoomWallRuntimes(cell);
+    rootGroup.add(builtWalls.wallGroup);
 
     const destroyedSet = new Set(this.saveState.destroyedIds);
     const propRuntimes: PropRuntime[] = cell.props.map((def) => {
@@ -387,13 +559,41 @@ export class SmashWorld {
       };
     });
 
+    const destroyedNpcSet = new Set(this.saveState.destroyedNpcIds);
+    const npcRuntimes: NpcRuntime[] = cell.npcs.map((def, idx) => {
+      const rig = createNpcCharacter(def);
+      const isGone = destroyedNpcSet.has(def.id);
+      rig.root.position.set(def.startX, 0, def.startZ);
+      rig.root.visible = !isGone;
+      rootGroup.add(rig.root);
+      const angle = ((cell.index + 1) * 1.7 + idx * 2.1) % (Math.PI * 2);
+      return {
+        def,
+        rig,
+        x: def.startX,
+        z: def.startZ,
+        rotY: angle,
+        targetX: cx + Math.cos(angle) * 5.2,
+        targetZ: cz + Math.sin(angle) * 5.2,
+        waypointTimer: 1.5 + idx * 0.9,
+        walkDistance: 0,
+        hp: def.maxHp,
+        destroyed: isGone,
+        wobbleTimer: 0,
+        hitCooldown: 0,
+        lockedCooldown: 0,
+      };
+    });
+
     this.worldContainer.add(rootGroup);
     this.roomMounts.set(cell.index, {
       cell,
       rootGroup,
-      wallGroup,
-      wallBoxes: wallsToAABBs(cell.walls),
+      wallGroup: builtWalls.wallGroup,
+      wallRuntimes: builtWalls.wallRuntimes,
+      wallBoxes: builtWalls.wallBoxes,
       propRuntimes,
+      npcRuntimes,
     });
   }
 
@@ -475,6 +675,184 @@ export class SmashWorld {
     this.smashRing.position.y = 0.04;
     this.smashRing.visible = false;
     this.scene.add(this.smashRing);
+
+    // First-person view-model anchor attached to camera
+    this.fpWeaponRoot = new THREE.Group();
+    this.fpWeaponRoot.position.set(0.44, -0.27, -0.66);
+    this.fpWeaponRoot.visible = false;
+    this.camera.add(this.fpWeaponRoot);
+
+    // Sweeping cartoon slash arc
+    const arcGeo = new THREE.RingGeometry(0.68, 1.48, 16, 1, -0.95, 1.9);
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.swingArc = new THREE.Mesh(arcGeo, arcMat);
+    this.swingArc.rotation.x = -Math.PI / 2;
+    this.swingArc.position.y = 0.65;
+    this.swingArc.visible = false;
+    this.scene.add(this.swingArc);
+  }
+
+  private buildChaosPools(): void {
+    const swGeo = new THREE.RingGeometry(0.36, 0.72, 22);
+    for (let i = 0; i < 16; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#fb923c',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(swGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.shockwaves.push({ active: false, age: 0, maxAge: 0.35, maxScale: 3, mesh });
+    }
+
+    const flashGeo = new THREE.IcosahedronGeometry(0.48, 0);
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#fde047',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(flashGeo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.flashPops.push({ active: false, age: 0, maxAge: 0.22, maxScale: 1.5, mesh });
+    }
+
+    const scorchGeo = new THREE.CircleGeometry(0.58, 12);
+    for (let i = 0; i < 24; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#1e293b',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const mesh = new THREE.Mesh(scorchGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.scorches.push({ active: false, age: 0, maxAge: 5.5, baseScale: 1, mesh });
+    }
+  }
+
+  private disposeWeaponRig(parent: THREE.Group, rig: WeaponRig | null): void {
+    if (!rig) return;
+    parent.remove(rig.root);
+    rig.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).geometry?.dispose();
+      }
+    });
+  }
+
+  private syncEquippedWeapon(powerLevel: number): void {
+    const next = getWeaponForLevel(powerLevel);
+    const levelChanged = !this.thirdPersonWeapon || this.equippedWeapon.id !== next.id;
+    this.equippedWeapon = next;
+    if (!levelChanged) return;
+
+    this.disposeWeaponRig(this.playerRig.weaponSocket, this.thirdPersonWeapon);
+    this.thirdPersonWeapon = createWeaponMesh(next.id);
+    this.thirdPersonWeapon.root.scale.setScalar(next.scale);
+    this.playerRig.weaponSocket.add(this.thirdPersonWeapon.root);
+
+    this.disposeWeaponRig(this.fpWeaponRoot, this.fpWeaponRig);
+    this.fpWeaponRig = createWeaponMesh(next.id);
+    // Angle FPS weapon prominently in lower-right foreground without obscuring crosshair or bottom HUD
+    const fpScale = Math.min(0.58, 0.52 * (0.85 + 0.15 * next.scale) / Math.sqrt(next.scale));
+    this.fpWeaponRig.root.scale.setScalar(fpScale);
+    this.fpWeaponRig.root.rotation.set(0.18, -Math.PI * 0.82, 0.18);
+    this.fpWeaponRoot.add(this.fpWeaponRig.root);
+    this.renderer.domElement.dataset.weapon = next.id;
+  }
+
+  private emitChaosImpact(
+    x: number,
+    y: number,
+    z: number,
+    intensity: number,
+    leaveScorch = false,
+  ): void {
+    const w = this.equippedWeapon;
+    const scaleBoost = w.chaosScale * intensity;
+
+    // 1. Cartoon Impact Flash Pop
+    const fpSlot = this.flashPops[this.flashPopCursor];
+    this.flashPopCursor = (this.flashPopCursor + 1) % this.flashPops.length;
+    fpSlot.active = true;
+    fpSlot.age = 0;
+    fpSlot.maxAge = 0.18 + Math.min(0.14, scaleBoost * 0.03);
+    fpSlot.maxScale = 0.75 + scaleBoost * 0.62;
+    fpSlot.mesh.position.set(x, Math.max(0.45, y), z);
+    fpSlot.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    (fpSlot.mesh.material as THREE.MeshBasicMaterial).color.set(w.flashColor);
+    fpSlot.mesh.scale.setScalar(0.2);
+    fpSlot.mesh.visible = true;
+
+    // 2. Expanding Shockwave Rings (1-3 rings based on weapon tier)
+    const ringCount = Math.min(3, w.shockwaveRings);
+    for (let r = 0; r < ringCount; r++) {
+      const sw = this.shockwaves[this.shockwaveCursor];
+      this.shockwaveCursor = (this.shockwaveCursor + 1) % this.shockwaves.length;
+      sw.active = true;
+      sw.age = -r * 0.045;
+      sw.maxAge = 0.28 + r * 0.07;
+      sw.maxScale = (1.55 + scaleBoost * 0.85) * (1 + r * 0.35);
+      sw.mesh.position.set(x, 0.038 + r * 0.005, z);
+      (sw.mesh.material as THREE.MeshBasicMaterial).color.set(
+        r % 2 === 0 ? w.shockwaveColor : w.flashColor,
+      );
+      sw.mesh.scale.setScalar(0.25);
+      sw.mesh.visible = true;
+    }
+
+    // 3. Dirty Soot & Glowing Sparks Burst
+    const sparkCount = Math.min(18, Math.round(4 + scaleBoost * 3.5));
+    this.spawnCustomDebrisBurst(
+      x,
+      Math.max(0.35, y),
+      z,
+      0.55,
+      0.4,
+      0.55,
+      sparkCount,
+      w.level,
+      w.flashColor,
+      '#1e293b',
+      (Math.random() - 0.5) * 1.4,
+      (Math.random() - 0.5) * 1.4,
+    );
+
+    // 4. Persistent fading scorch / impact mark on floor for heavy hits
+    if (leaveScorch || w.level >= 3) {
+      const sc = this.scorches[this.scorchCursor];
+      this.scorchCursor = (this.scorchCursor + 1) % this.scorches.length;
+      sc.active = true;
+      sc.age = 0;
+      sc.maxAge = 5.5;
+      sc.baseScale = 0.7 + Math.min(2.2, scaleBoost * 0.45);
+      sc.mesh.position.set(x, 0.024, z);
+      sc.mesh.rotation.z = Math.random() * Math.PI * 2;
+      (sc.mesh.material as THREE.MeshBasicMaterial).color.set(
+        w.id === 'laser_sword' || w.id === 'seismic_maul' ? '#312e81' : '#1e293b',
+      );
+      (sc.mesh.material as THREE.MeshBasicMaterial).opacity = 0.42;
+      sc.mesh.scale.setScalar(sc.baseScale);
+      sc.mesh.visible = true;
+    }
   }
 
   private buildDebrisPool(): void {
@@ -520,23 +898,51 @@ export class SmashWorld {
   }
 
   private spawnDebrisBurst(prop: PropDefinition, impactDirX: number, impactDirZ: number): void {
-    const count = prop.debrisCount ?? 10;
-    const baseY = Math.max(0.25, prop.y + prop.height * 0.4);
+    this.spawnCustomDebrisBurst(
+      prop.x,
+      Math.max(0.25, prop.y + prop.height * 0.4),
+      prop.z,
+      prop.halfW,
+      prop.height * 0.4,
+      prop.halfD,
+      prop.debrisCount ?? 10,
+      prop.tier,
+      prop.colorHex,
+      prop.accentHex,
+      impactDirX,
+      impactDirZ,
+    );
+  }
+
+  private spawnCustomDebrisBurst(
+    x: number,
+    y: number,
+    z: number,
+    spreadX: number,
+    spreadY: number,
+    spreadZ: number,
+    count: number,
+    tier: number,
+    colorHex: string,
+    accentHex: string | undefined,
+    impactDirX: number,
+    impactDirZ: number,
+  ): void {
     for (let i = 0; i < count; i++) {
       const idx = this.debrisCursor;
       const slot = this.debrisPool[idx];
       this.debrisCursor = (this.debrisCursor + 1) % this.MAX_DEBRIS;
 
       const angle = Math.random() * Math.PI * 2;
-      const spread = 2.2 + Math.random() * 4.4 + prop.tier * 0.45;
+      const spread = 2.2 + Math.random() * 4.4 + tier * 0.4;
       slot.active = true;
       slot.age = 0;
       slot.maxAge = 1.7 + Math.random() * 0.85;
-      slot.px = prop.x + (Math.random() - 0.5) * prop.halfW;
-      slot.py = baseY + (Math.random() - 0.3) * prop.height * 0.4;
-      slot.pz = prop.z + (Math.random() - 0.5) * prop.halfD;
+      slot.px = x + (Math.random() - 0.5) * spreadX;
+      slot.py = y + (Math.random() - 0.3) * spreadY;
+      slot.pz = z + (Math.random() - 0.5) * spreadZ;
       slot.vx = Math.cos(angle) * spread + impactDirX * 2.5;
-      slot.vy = 3.2 + Math.random() * 4.6 + prop.tier * 0.35;
+      slot.vy = 3.2 + Math.random() * 4.6 + tier * 0.32;
       slot.vz = Math.sin(angle) * spread + impactDirZ * 2.5;
       slot.rx = Math.random() * Math.PI;
       slot.ry = Math.random() * Math.PI;
@@ -544,10 +950,10 @@ export class SmashWorld {
       slot.vrx = (Math.random() - 0.5) * 14;
       slot.vry = (Math.random() - 0.5) * 14;
       slot.vrz = (Math.random() - 0.5) * 14;
-      slot.scale = 0.65 + Math.random() * 0.85 + (prop.tier >= 4 ? 0.3 : 0);
+      slot.scale = 0.65 + Math.random() * 0.85 + (tier >= 4 ? 0.3 : 0);
 
-      const useAccent = i % 3 === 0 && prop.accentHex;
-      _color.set(useAccent ? prop.accentHex! : prop.colorHex);
+      const useAccent = i % 3 === 0 && accentHex;
+      _color.set(useAccent ? accentHex! : colorHex);
       this.debrisMesh.setColorAt(idx, _color);
     }
     if (this.debrisMesh.instanceColor) {
@@ -576,12 +982,15 @@ export class SmashWorld {
     const c = tierColors[Math.min(tierColors.length - 1, this.saveState.powerLevel - 1)];
     this.playerRig.jacketMat.color.set(c);
     (this.playerRig.auraRing.material as THREE.MeshBasicMaterial).color.set(c);
+    this.syncEquippedWeapon(this.saveState.powerLevel);
   }
 
   private bindEvents(): void {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (this.mode !== 'playing') return;
+      this.audio.initOnGesture();
       const code = e.code;
+      const key = e.key;
       if (
         code === 'KeyW' ||
         code === 'KeyA' ||
@@ -593,12 +1002,27 @@ export class SmashWorld {
         code === 'ArrowDown' ||
         code === 'ArrowLeft' ||
         code === 'ArrowRight' ||
-        code === 'Space'
+        code === 'Space' ||
+        code === 'Period' ||
+        code === 'Comma' ||
+        code === 'Minus' ||
+        key === '.' ||
+        key === ',' ||
+        key === '-'
       ) {
         e.preventDefault();
       }
       if (code === 'Space' && !e.repeat) {
         this.triggerDashSmash();
+      }
+      if ((code === 'Period' || key === '.') && !e.repeat) {
+        this.targetCameraZoom = stepCameraZoom(this.targetCameraZoom, -0.18);
+      }
+      if ((code === 'Comma' || key === ',') && !e.repeat) {
+        this.targetCameraZoom = stepCameraZoom(this.targetCameraZoom, 0.18);
+      }
+      if ((code === 'Minus' || code === 'NumpadSubtract' || key === '-') && !e.repeat) {
+        this.toggleViewMode();
       }
       this.keys.add(code);
     };
@@ -609,6 +1033,7 @@ export class SmashWorld {
 
     const handleClearKeys = () => {
       this.keys.clear();
+      this.dragLook.active = false;
     };
 
     const handleCanvasPointerDown = (e: PointerEvent) => {
@@ -616,8 +1041,56 @@ export class SmashWorld {
       if (e.button !== 0) return;
       this.audio.initOnGesture();
       this.renderer.domElement.focus();
-      const aim = this.aimAtScreenPoint(e.clientX, e.clientY);
-      this.triggerDashSmash(aim?.dirX, aim?.dirZ);
+      this.dragLook = {
+        active: true,
+        moved: 0,
+        startX: e.clientX,
+        startY: e.clientY,
+        startYaw: this.targetCameraYaw,
+        startPitch: this.targetCameraPitch,
+      };
+      try {
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // Safe fallback if pointer capture is unavailable
+      }
+    };
+
+    const handleCanvasPointerMove = (e: PointerEvent) => {
+      if (!this.dragLook.active || this.mode !== 'playing') return;
+      const dx = e.clientX - this.dragLook.startX;
+      const dy = e.clientY - this.dragLook.startY;
+      this.dragLook.moved = Math.max(this.dragLook.moved, Math.hypot(dx, dy));
+      if (this.dragLook.moved >= 5) {
+        this.targetCameraYaw = this.dragLook.startYaw - dx * 0.0055;
+        if (this.viewMode === 'first_person') {
+          this.targetCameraPitch = Math.max(
+            -0.55,
+            Math.min(0.45, this.dragLook.startPitch - dy * 0.0045),
+          );
+        }
+      }
+    };
+
+    const handleCanvasPointerUp = (e: PointerEvent) => {
+      if (!this.dragLook.active) return;
+      const wasClick = this.dragLook.moved < 6;
+      this.dragLook.active = false;
+      try {
+        this.renderer.domElement.releasePointerCapture(e.pointerId);
+      } catch {
+        // Safe ignore
+      }
+      if (wasClick && this.mode === 'playing') {
+        if (this.viewMode === 'first_person') {
+          const forwardX = -Math.sin(this.cameraYaw);
+          const forwardZ = -Math.cos(this.cameraYaw);
+          this.triggerDashSmash(forwardX, forwardZ);
+        } else {
+          const aim = this.aimAtScreenPoint(e.clientX, e.clientY);
+          this.triggerDashSmash(aim?.dirX, aim?.dirZ);
+        }
+      }
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -635,6 +1108,9 @@ export class SmashWorld {
     window.addEventListener('blur', handleClearKeys);
     document.addEventListener('visibilitychange', handleClearKeys);
     this.renderer.domElement.addEventListener('pointerdown', handleCanvasPointerDown);
+    this.renderer.domElement.addEventListener('pointermove', handleCanvasPointerMove);
+    this.renderer.domElement.addEventListener('pointerup', handleCanvasPointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', handleClearKeys);
     this.renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
 
     this.resizeObserver = new ResizeObserver(() => {
@@ -649,9 +1125,32 @@ export class SmashWorld {
       window.removeEventListener('blur', handleClearKeys);
       document.removeEventListener('visibilitychange', handleClearKeys);
       this.renderer.domElement.removeEventListener('pointerdown', handleCanvasPointerDown);
+      this.renderer.domElement.removeEventListener('pointermove', handleCanvasPointerMove);
+      this.renderer.domElement.removeEventListener('pointerup', handleCanvasPointerUp);
+      this.renderer.domElement.removeEventListener('pointercancel', handleClearKeys);
       this.renderer.domElement.removeEventListener('wheel', handleWheel);
       this.resizeObserver?.disconnect();
     };
+  }
+
+  public toggleViewMode(): void {
+    this.viewMode = toggleCameraViewMode(this.viewMode);
+    this.playerRig.root.visible = this.viewMode === 'standard';
+    this.fpWeaponRoot.visible = this.viewMode === 'first_person' && this.mode !== 'title';
+    if (this.viewMode === 'first_person') {
+      // Align FP look direction smoothly to current camera orientation
+      this.targetCameraPitch = -0.04;
+    }
+    this.renderer.domElement.dataset.view = this.viewMode;
+    this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
+  }
+
+  public getViewMode(): CameraViewMode {
+    return this.viewMode;
+  }
+
+  public getCameraZoom(): number {
+    return this.cameraZoom;
   }
 
   private handleResize(): void {
@@ -667,10 +1166,15 @@ export class SmashWorld {
   public setMode(nextMode: GameMode): void {
     this.mode = nextMode;
     this.keys.clear();
+    this.dragLook.active = false;
+    this.fpWeaponRoot.visible = this.viewMode === 'first_person' && nextMode !== 'title';
     if (nextMode === 'playing') {
       this.audio.initOnGesture();
       this.audio.setPaused(false);
       this.renderer.domElement.focus();
+      this.renderer.domElement.dataset.view = this.viewMode;
+      this.renderer.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
+      this.renderer.domElement.dataset.weapon = this.equippedWeapon.id;
     } else if (nextMode === 'paused') {
       this.audio.setPaused(true);
     }
@@ -682,14 +1186,37 @@ export class SmashWorld {
     if (seedChanged) {
       this.cameraYaw = 0;
       this.targetCameraYaw = 0;
+      this.cameraPitch = -0.05;
+      this.targetCameraPitch = -0.05;
+      this.cameraZoom = DEFAULT_CAMERA_ZOOM;
+      this.targetCameraZoom = DEFAULT_CAMERA_ZOOM;
+      this.viewMode = 'standard';
+      this.playerRig.root.visible = true;
+      this.fpWeaponRoot.visible = false;
       this.rebuildWorldFromSeed(this.saveState);
+      this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
     } else {
       const destroyedSet = new Set(this.saveState.destroyedIds);
+      const destroyedNpcSet = new Set(this.saveState.destroyedNpcIds);
       for (const mount of this.roomMounts.values()) {
         for (const pr of mount.propRuntimes) {
           const isGone = destroyedSet.has(pr.def.id);
           pr.destroyed = isGone;
           pr.group.visible = !isGone;
+        }
+        for (const wr of mount.wallRuntimes) {
+          const isGone = this.isWallBreachedByTwin(wr.def);
+          wr.destroyed = isGone;
+          wr.hp = isGone ? 0 : (this.saveState.wallHpMap[wr.def.id] ?? wr.def.maxHp);
+          wr.group.visible = !isGone;
+          if (wr.crackLow) wr.crackLow.visible = !isGone && wr.hp < wr.def.maxHp * 0.72;
+          if (wr.crackHigh) wr.crackHigh.visible = !isGone && wr.hp < wr.def.maxHp * 0.38;
+        }
+        this.refreshMountWallBoxes(mount);
+        for (const nr of mount.npcRuntimes) {
+          const isGone = destroyedNpcSet.has(nr.def.id);
+          nr.destroyed = isGone;
+          nr.rig.root.visible = !isGone;
         }
       }
       this.playerRig.root.position.set(this.saveState.playerPos.x, 0, this.saveState.playerPos.z);
@@ -711,6 +1238,8 @@ export class SmashWorld {
     const visitedSet = new Set(this.saveState.visitedRoomIndices);
     const unlockedSet = new Set(this.saveState.unlockedRoomIndices);
     const destroyedSet = new Set(this.saveState.destroyedIds);
+    const destroyedWallSet = new Set(this.saveState.destroyedWallIds);
+    const destroyedNpcSet = new Set(this.saveState.destroyedNpcIds);
 
     // Show all visited rooms + any immediate neighbor room connected to a visited room
     const visibleIndices = new Set<number>(visitedSet);
@@ -727,6 +1256,8 @@ export class SmashWorld {
       .map((idx) => {
         const cell = this.graph.rooms[idx];
         const smashedProps = cell.props.filter((p) => destroyedSet.has(p.id)).length;
+        const brokenWallsCount = cell.walls.filter((w) => destroyedWallSet.has(w.id)).length;
+        const aliveNpcsCount = cell.npcs.filter((n) => !destroyedNpcSet.has(n.id)).length;
         return {
           index: cell.index,
           gx: cell.gx,
@@ -739,6 +1270,8 @@ export class SmashWorld {
           unlocked: unlockedSet.has(cell.index),
           smashedProps,
           totalProps: cell.props.length,
+          brokenWallsCount,
+          aliveNpcsCount,
           connections: cell.connections.map((c) => ({
             dir: c.dir,
             targetIndex: c.targetIndex,
@@ -778,9 +1311,11 @@ export class SmashWorld {
 
     this.dashCooldown = 0.36;
     this.dashTimer = 0.24;
+    this.swingTimer = 0.34;
     this.squashX = 1.24;
     this.squashY = 0.78;
     this.audio.playDashSwoosh();
+    this.audio.playWeaponAttack(this.equippedWeapon.id);
 
     if (overrideDirX !== undefined && overrideDirZ !== undefined) {
       const len = Math.hypot(overrideDirX, overrideDirZ) || 1;
@@ -790,31 +1325,51 @@ export class SmashWorld {
       this.saveState.playerRotY = aimAngle;
       this.playerRig.root.rotation.y = aimAngle;
     } else {
-      let inputForward = 0;
-      let inputRight = 0;
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) inputForward += 1;
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) inputForward -= 1;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) inputRight -= 1;
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) inputRight += 1;
+      const ctrl = computeContextualControls(this.keys, this.viewMode);
 
-      if (inputForward !== 0 || inputRight !== 0) {
-        const rel = computeCameraRelativeMove(inputForward, inputRight, this.cameraYaw);
+      if (ctrl.inputForward !== 0 || ctrl.inputRight !== 0) {
+        const rel = computeCameraRelativeMove(ctrl.inputForward, ctrl.inputRight, this.cameraYaw);
         this.dashDirX = rel.moveX;
         this.dashDirZ = rel.moveZ;
         const aimAngle = Math.atan2(this.dashDirX, this.dashDirZ);
         this.saveState.playerRotY = aimAngle;
         this.playerRig.root.rotation.y = aimAngle;
       } else {
-        const angle = this.playerRig.root.rotation.y;
+        const angle = this.viewMode === 'first_person'
+          ? Math.atan2(-Math.sin(this.cameraYaw), -Math.cos(this.cameraYaw))
+          : this.playerRig.root.rotation.y;
         this.dashDirX = Math.sin(angle);
         this.dashDirZ = Math.cos(angle);
+        this.saveState.playerRotY = angle;
       }
     }
 
+    const levelInfo = getLevelInfo(this.saveState.powerLevel);
     this.smashRing.visible = true;
     this.smashRing.position.set(this.saveState.playerPos.x, 0.04, this.saveState.playerPos.z);
     this.smashRing.scale.setScalar(0.7);
+    (this.smashRing.material as THREE.MeshBasicMaterial).color.set(this.equippedWeapon.shockwaveColor);
     this.smashRingTimer = 0.32;
+
+    this.swingArc.visible = true;
+    this.swingArc.position.set(
+      this.saveState.playerPos.x + this.dashDirX * 0.75 * levelInfo.characterScale,
+      0.72 * levelInfo.characterScale,
+      this.saveState.playerPos.z + this.dashDirZ * 0.75 * levelInfo.characterScale,
+    );
+    this.swingArc.rotation.z = -this.saveState.playerRotY + Math.PI / 2;
+    (this.swingArc.material as THREE.MeshBasicMaterial).color.set(this.equippedWeapon.flashColor);
+    (this.swingArc.material as THREE.MeshBasicMaterial).opacity = 0.85;
+
+    if (this.equippedWeapon.style === 'flame' || this.equippedWeapon.level >= 8) {
+      this.emitChaosImpact(
+        this.saveState.playerPos.x + this.dashDirX * 1.45 * levelInfo.characterScale,
+        0.65 * levelInfo.characterScale,
+        this.saveState.playerPos.z + this.dashDirZ * 1.45 * levelInfo.characterScale,
+        0.75,
+        this.equippedWeapon.id === 'flamethrower' || this.equippedWeapon.id === 'rocket_launcher',
+      );
+    }
   }
 
   private emitProjectedCue(
@@ -906,6 +1461,7 @@ export class SmashWorld {
 
     this.updateDebris(dt);
     this.updateSmashRing(dt);
+    this.updateChaosPools(dt);
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -915,22 +1471,39 @@ export class SmashWorld {
 
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.dashTimer = Math.max(0, this.dashTimer - dt);
+    this.swingTimer = Math.max(0, this.swingTimer - dt);
+    this.weaponTime += dt;
     this.squashX = THREE.MathUtils.damp(this.squashX, 1, 14, dt);
     this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, dt);
 
-    // Camera yaw rotation via Q (left) and E (right)
-    const yawSpeed = 2.25;
-    if (this.keys.has('KeyQ')) this.targetCameraYaw += yawSpeed * dt;
-    if (this.keys.has('KeyE')) this.targetCameraYaw -= yawSpeed * dt;
+    // Contextual controls: in First-Person A/D/Arrows rotate view and Q/E strafe; in Standard Q/E rotate and WASD/Arrows move
+    const ctrl = computeContextualControls(this.keys, this.viewMode);
+    const yawSpeed = this.viewMode === 'first_person' ? 2.45 : 2.25;
+    if (ctrl.yawTurn !== 0) {
+      this.targetCameraYaw += ctrl.yawTurn * yawSpeed * dt;
+    }
+    if (this.keys.has('Period')) {
+      this.targetCameraZoom = stepCameraZoom(this.targetCameraZoom, -0.75 * dt);
+    }
+    if (this.keys.has('Comma')) {
+      this.targetCameraZoom = stepCameraZoom(this.targetCameraZoom, 0.75 * dt);
+    }
     this.cameraYaw = THREE.MathUtils.damp(this.cameraYaw, this.targetCameraYaw, 12, dt);
+    this.cameraPitch = THREE.MathUtils.damp(this.cameraPitch, this.targetCameraPitch, 14, dt);
+    const prevZoom = this.cameraZoom;
+    this.cameraZoom = THREE.MathUtils.damp(this.cameraZoom, this.targetCameraZoom, 12, dt);
     this.renderer.domElement.dataset.yaw = this.cameraYaw.toFixed(2);
+    this.renderer.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
+    this.renderer.domElement.dataset.view = this.viewMode;
+    this.renderer.domElement.dataset.weapon = this.equippedWeapon.id;
+    this.renderer.domElement.dataset.x = this.saveState.playerPos.x.toFixed(2);
+    this.renderer.domElement.dataset.z = this.saveState.playerPos.z.toFixed(2);
+    if (Math.abs(prevZoom - this.cameraZoom) > 0.01) {
+      this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
+    }
 
-    let inputForward = 0;
-    let inputRight = 0;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) inputForward += 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) inputForward -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) inputRight -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) inputRight += 1;
+    const inputForward = ctrl.inputForward;
+    const inputRight = ctrl.inputRight;
 
     const levelInfo = getLevelInfo(this.saveState.powerLevel);
     let speed = 0;
@@ -946,11 +1519,17 @@ export class SmashWorld {
       moveX = rel.moveX;
       moveZ = rel.moveZ;
       speed = levelInfo.moveSpeed;
-      const targetAngle = Math.atan2(moveX, moveZ);
-      let diff = targetAngle - this.saveState.playerRotY;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.saveState.playerRotY += diff * (1 - Math.exp(-16 * dt));
+      if (this.viewMode === 'first_person') {
+        this.saveState.playerRotY = Math.atan2(-Math.sin(this.cameraYaw), -Math.cos(this.cameraYaw));
+      } else {
+        const targetAngle = Math.atan2(moveX, moveZ);
+        let diff = targetAngle - this.saveState.playerRotY;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.saveState.playerRotY += diff * (1 - Math.exp(-16 * dt));
+      }
+    } else if (this.viewMode === 'first_person') {
+      this.saveState.playerRotY = Math.atan2(-Math.sin(this.cameraYaw), -Math.cos(this.cameraYaw));
     }
 
     let nextX = this.saveState.playerPos.x + moveX * speed * dt;
@@ -958,21 +1537,13 @@ export class SmashWorld {
 
     const playerColRadius = 0.44 * levelInfo.characterScale;
 
-    // Only check nearby rooms within ~30m for ultra-fast collision & smash checks
+    // Only check nearby rooms within ~26m for ultra-fast collision, wall breach, NPC, & smash checks
     const nearbyMounts: RoomMount[] = [];
     for (const mount of this.roomMounts.values()) {
       const rcx = mount.cell.gx * ROOM_SIZE;
       const rcz = mount.cell.gz * ROOM_SIZE;
-      if (Math.abs(nextX - rcx) <= 22 && Math.abs(nextZ - rcz) <= 22) {
+      if (Math.abs(nextX - rcx) <= 24 && Math.abs(nextZ - rcz) <= 24) {
         nearbyMounts.push(mount);
-      }
-    }
-
-    for (const mount of nearbyMounts) {
-      for (const wall of mount.wallBoxes) {
-        const res = resolveCircleAABB(nextX, nextZ, playerColRadius, wall);
-        nextX = res.x;
-        nextZ = res.z;
       }
     }
 
@@ -980,6 +1551,166 @@ export class SmashWorld {
       levelInfo.smashRadius * (this.dashTimer > 0 ? 1.45 : 1.0);
     let stateMutated = false;
     let importantReason: 'smash' | 'levelup' | 'unlock' | 'explore' = 'smash';
+
+    const handlePossibleLevelUp = (newLevel: number, leveledUp: boolean) => {
+      if (!leveledUp) return;
+      importantReason = 'levelup';
+      this.applyLevelScaleVisuals();
+      this.audio.playLevelUp();
+      const newInfo = getLevelInfo(newLevel);
+      const newWeapon = getWeaponForLevel(newLevel);
+      this.emitChaosImpact(nextX, 1.0, nextZ, 1.6, true);
+      this.callbacks.onBannerEvent({
+        kind: 'levelup',
+        title: `Livello ${newLevel} — ${newInfo.title}!`,
+        subtitle: `Nuova arma sbloccata: ${newWeapon.name} · Distruggi fino al Tier ${Math.min(10, newLevel)}!`,
+      });
+    };
+
+    // Partially destructible wall segments: collision + HP damage + breach opening
+    for (const mount of nearbyMounts) {
+      let wallBoxesDirty = false;
+      for (const wr of mount.wallRuntimes) {
+        if (wr.destroyed) continue;
+        if (wr.hitCooldown > 0) wr.hitCooldown = Math.max(0, wr.hitCooldown - dt);
+        if (wr.lockedCooldown > 0) wr.lockedCooldown = Math.max(0, wr.lockedCooldown - dt);
+
+        if (wr.wobbleTimer > 0) {
+          wr.wobbleTimer = Math.max(0, wr.wobbleTimer - dt);
+          const shake = Math.sin(wr.wobbleTimer * 42) * wr.wobbleTimer * 0.14;
+          wr.group.position.set(shake, 0, shake * 0.6);
+          if (wr.wobbleTimer === 0) wr.group.position.set(0, 0, 0);
+        }
+
+        const closestX = Math.max(wr.aabb.minX, Math.min(nextX, wr.aabb.maxX));
+        const closestZ = Math.max(wr.aabb.minZ, Math.min(nextZ, wr.aabb.maxZ));
+        const distToWall = Math.hypot(nextX - closestX, nextZ - closestZ);
+
+        // Collision first against unbroken wall
+        const col = resolveCircleAABB(nextX, nextZ, playerColRadius, wr.aabb);
+        nextX = col.x;
+        nextZ = col.z;
+
+        const strikingWall =
+          col.collided || (this.dashTimer > 0 && distToWall <= activeSmashRadius + 0.12);
+        if (strikingWall && wr.hitCooldown <= 0) {
+          const hit = resolveWallHitAttempt(
+            this.saveState,
+            wr.def,
+            wr.hp,
+            this.dashTimer > 0,
+          );
+          if (hit.outcome === 'locked') {
+            if (wr.lockedCooldown <= 0) {
+              wr.wobbleTimer = 0.35;
+              wr.lockedCooldown = 0.7;
+              this.audio.playLockedThud();
+              this.emitProjectedCue(
+                wr.def.x,
+                wr.def.h * 0.72,
+                wr.def.z,
+                `Muro Lv. ${wr.def.tier}`,
+                'locked',
+              );
+            }
+          } else if (hit.outcome === 'damaged') {
+            wr.hp = hit.remainingHp;
+            wr.hitCooldown = 0.28;
+            wr.wobbleTimer = 0.25;
+            this.saveState.wallHpMap[wr.def.id] = wr.hp;
+            if (wr.crackLow) wr.crackLow.visible = wr.hp < wr.def.maxHp * 0.72;
+            if (wr.crackHigh) wr.crackHigh.visible = wr.hp < wr.def.maxHp * 0.38;
+            const dirLen = Math.hypot(wr.def.x - nextX, wr.def.z - nextZ) || 1;
+            this.spawnCustomDebrisBurst(
+              closestX,
+              Math.min(1.4, wr.def.h * 0.55),
+              closestZ,
+              0.5,
+              0.4,
+              0.5,
+              7,
+              wr.def.tier,
+              wr.def.isHedge ? '#4f854f' : wr.def.color,
+              '#64748b',
+              (wr.def.x - nextX) / dirLen,
+              (wr.def.z - nextZ) / dirLen,
+            );
+            this.audio.playWallHit(wr.def.isHedge);
+            this.swingTimer = Math.max(this.swingTimer, 0.25);
+            this.emitChaosImpact(closestX, Math.min(1.5, wr.def.h * 0.55), closestZ, 1.05, false);
+            this.trauma = Math.min(1, this.trauma + 0.16);
+            this.emitProjectedCue(
+              closestX,
+              Math.min(2.1, wr.def.h * 0.85),
+              closestZ,
+              `-${hit.damage} (${wr.hp} HP)`,
+              'xp',
+            );
+            stateMutated = true;
+          } else if (hit.outcome === 'destroyed') {
+            wr.destroyed = true;
+            wr.hp = 0;
+            wr.group.visible = false;
+            delete this.saveState.wallHpMap[wr.def.id];
+            this.saveState.destroyedWallIds.push(wr.def.id);
+            this.saveState.xp = hit.newXp;
+            this.saveState.powerLevel = hit.newLevel;
+            this.saveState.score += hit.scoreGained;
+            wallBoxesDirty = true;
+
+            // Open any overlapping twin wall panel on the shared seam in neighboring rooms
+            for (const otherMount of nearbyMounts) {
+              if (otherMount === mount) continue;
+              let otherDirty = false;
+              for (const owr of otherMount.wallRuntimes) {
+                if (owr.destroyed) continue;
+                if (Math.hypot(owr.def.x - wr.def.x, owr.def.z - wr.def.z) < 0.78) {
+                  owr.destroyed = true;
+                  owr.hp = 0;
+                  owr.group.visible = false;
+                  otherDirty = true;
+                }
+              }
+              if (otherDirty) this.refreshMountWallBoxes(otherMount);
+            }
+
+            handlePossibleLevelUp(hit.newLevel, hit.leveledUp);
+
+            const dirLen = Math.hypot(wr.def.x - nextX, wr.def.z - nextZ) || 1;
+            this.spawnCustomDebrisBurst(
+              wr.def.x,
+              wr.def.h * 0.48,
+              wr.def.z,
+              wr.def.w * 0.7,
+              wr.def.h * 0.4,
+              wr.def.d * 0.7,
+              22,
+              wr.def.tier,
+              wr.def.isHedge ? '#4f854f' : wr.def.color,
+              '#94a3b8',
+              (wr.def.x - nextX) / dirLen,
+              (wr.def.z - nextZ) / dirLen,
+            );
+            this.audio.playWallBreak(wr.def.isHedge);
+            this.swingTimer = Math.max(this.swingTimer, 0.34);
+            this.emitChaosImpact(wr.def.x, wr.def.h * 0.45, wr.def.z, 1.8, true);
+            this.hitstopTimer = 0.05;
+            this.trauma = Math.min(1, this.trauma + 0.52);
+            this.emitProjectedCue(
+              wr.def.x,
+              Math.min(2.4, wr.def.h * 0.9),
+              wr.def.z,
+              `Varco aperto! +${hit.xpGained} XP`,
+              'xp',
+            );
+            stateMutated = true;
+          }
+        }
+      }
+      if (wallBoxesDirty) {
+        this.refreshMountWallBoxes(mount);
+      }
+    }
 
     for (const mount of nearbyMounts) {
       for (const pr of mount.propRuntimes) {
@@ -1027,17 +1758,7 @@ export class SmashWorld {
               }
             }
 
-            if (result.leveledUp) {
-              importantReason = 'levelup';
-              this.applyLevelScaleVisuals();
-              this.audio.playLevelUp();
-              const newInfo = getLevelInfo(result.newLevel);
-              this.callbacks.onBannerEvent({
-                kind: 'levelup',
-                title: `Livello ${result.newLevel} — ${newInfo.title}!`,
-                subtitle: `Ora puoi distruggere oggetti fino al Tier ${Math.min(10, result.newLevel)}!`,
-              });
-            }
+            handlePossibleLevelUp(result.newLevel, result.leveledUp);
 
             const dirLen = Math.hypot(pr.def.x - nextX, pr.def.z - nextZ) || 1;
             this.spawnDebrisBurst(
@@ -1046,12 +1767,20 @@ export class SmashWorld {
               (pr.def.z - nextZ) / dirLen,
             );
             this.audio.playSmash(pr.def.material, pr.def.tier);
+            this.swingTimer = Math.max(this.swingTimer, 0.28);
+            this.emitChaosImpact(
+              pr.def.x,
+              Math.max(0.35, pr.def.y + pr.def.height * 0.45),
+              pr.def.z,
+              0.72 + pr.def.tier * 0.14,
+              pr.def.tier >= 3 || this.equippedWeapon.level >= 5,
+            );
 
-            this.squashX = 1.16;
-            this.squashY = 0.86;
-            if (pr.def.tier >= 3) {
-              this.hitstopTimer = pr.def.tier >= 6 ? 0.042 : 0.025;
-              this.trauma = Math.min(1, this.trauma + (pr.def.tier >= 6 ? 0.42 : 0.22));
+            this.squashX = 1.18;
+            this.squashY = 0.84;
+            if (pr.def.tier >= 3 || this.equippedWeapon.level >= 5) {
+              this.hitstopTimer = pr.def.tier >= 6 ? 0.048 : 0.028;
+              this.trauma = Math.min(1, this.trauma + (pr.def.tier >= 6 ? 0.48 : 0.25));
             }
 
             this.emitProjectedCue(
@@ -1085,6 +1814,194 @@ export class SmashWorld {
           const col = resolveCircleAABB(nextX, nextZ, playerColRadius, pr.aabb);
           nextX = col.x;
           nextZ = col.z;
+        }
+      }
+    }
+
+    // Autonomous Moving NPCs: obstacle-avoiding patrol + multi-tier smash + fanfare SFX
+    for (const mount of nearbyMounts) {
+      const homeCx = mount.cell.gx * ROOM_SIZE;
+      const homeCz = mount.cell.gz * ROOM_SIZE;
+      for (const nr of mount.npcRuntimes) {
+        if (nr.destroyed) continue;
+        if (nr.hitCooldown > 0) nr.hitCooldown = Math.max(0, nr.hitCooldown - dt);
+        if (nr.lockedCooldown > 0) nr.lockedCooldown = Math.max(0, nr.lockedCooldown - dt);
+
+        if (nr.wobbleTimer > 0) {
+          nr.wobbleTimer = Math.max(0, nr.wobbleTimer - dt);
+          nr.rig.bodyGroup.rotation.z = Math.sin(nr.wobbleTimer * 36) * nr.wobbleTimer * 0.28;
+          if (nr.wobbleTimer === 0) nr.rig.bodyGroup.rotation.z = 0;
+        }
+
+        // Autonomous movement toward waypoint, avoiding walls and solid props
+        nr.waypointTimer -= dt;
+        const toTargetX = nr.targetX - nr.x;
+        const toTargetZ = nr.targetZ - nr.z;
+        const targetDist = Math.hypot(toTargetX, toTargetZ);
+
+        if (targetDist < 0.6 || nr.waypointTimer <= 0) {
+          nr.waypointTimer = 2.4 + Math.random() * 2.4;
+          // Occasionally roam through an open doorway or breached wall
+          const roamRange = 8.4;
+          nr.targetX = homeCx + (Math.random() * 2 - 1) * roamRange;
+          nr.targetZ = homeCz + (Math.random() * 2 - 1) * roamRange;
+        } else {
+          const stepX = (toTargetX / targetDist) * nr.def.speed * dt;
+          const stepZ = (toTargetZ / targetDist) * nr.def.speed * dt;
+          let nx = nr.x + stepX;
+          let nz = nr.z + stepZ;
+          let blocked = false;
+
+          for (const checkMount of nearbyMounts) {
+            for (const wb of checkMount.wallBoxes) {
+              const col = resolveCircleAABB(nx, nz, nr.def.radius, wb);
+              if (col.collided) {
+                nx = col.x;
+                nz = col.z;
+                blocked = true;
+              }
+            }
+            for (const pr of checkMount.propRuntimes) {
+              if (pr.destroyed || !pr.def.solid) continue;
+              const col = resolveCircleAABB(nx, nz, nr.def.radius, pr.aabb);
+              if (col.collided) {
+                nx = col.x;
+                nz = col.z;
+                blocked = true;
+              }
+            }
+          }
+
+          if (blocked) {
+            // Steer smoothly around obstacle by picking an alternate offset waypoint
+            const angle = Math.atan2(toTargetZ, toTargetX) + (Math.random() > 0.5 ? 1.25 : -1.25);
+            nr.targetX = Math.max(homeCx - 8.5, Math.min(homeCx + 8.5, nr.x + Math.cos(angle) * 4.5));
+            nr.targetZ = Math.max(homeCz - 8.5, Math.min(homeCz + 8.5, nr.z + Math.sin(angle) * 4.5));
+            nr.waypointTimer = 1.4;
+          }
+
+          const movedNpc = Math.hypot(nx - nr.x, nz - nr.z);
+          nr.walkDistance += movedNpc;
+          if (movedNpc > 0.001) {
+            const desiredAngle = Math.atan2(nx - nr.x, nz - nr.z);
+            let adiff = desiredAngle - nr.rotY;
+            while (adiff > Math.PI) adiff -= Math.PI * 2;
+            while (adiff < -Math.PI) adiff += Math.PI * 2;
+            nr.rotY += adiff * (1 - Math.exp(-10 * dt));
+          }
+          nr.x = nx;
+          nr.z = nz;
+        }
+
+        nr.rig.root.position.set(nr.x, 0, nr.z);
+        nr.rig.root.rotation.y = nr.rotY;
+        const npcStride = Math.sin(nr.walkDistance * 5.8);
+        nr.rig.bodyGroup.position.y = Math.abs(npcStride) * 0.06;
+        nr.rig.leftArm.rotation.x = npcStride * 0.55;
+        nr.rig.rightArm.rotation.x = -npcStride * 0.55;
+        nr.rig.leftFoot.position.z = 0.02 + npcStride * 0.12;
+        nr.rig.rightFoot.position.z = 0.02 - npcStride * 0.12;
+
+        // Player vs NPC collision / smash check
+        const npcDist = Math.hypot(nextX - nr.x, nextZ - nr.z);
+        if (npcDist <= activeSmashRadius + nr.def.radius) {
+          if (nr.hitCooldown <= 0) {
+            const hit = resolveNpcHitAttempt(
+              this.saveState,
+              nr.def,
+              nr.hp,
+              this.dashTimer > 0,
+            );
+            if (hit.outcome === 'locked') {
+              if (nr.lockedCooldown <= 0) {
+                nr.wobbleTimer = 0.35;
+                nr.lockedCooldown = 0.7;
+                this.audio.playLockedThud();
+                this.emitProjectedCue(
+                  nr.x,
+                  1.45 * nr.def.scale,
+                  nr.z,
+                  `${nr.def.label} · Lv. ${nr.def.tier}`,
+                  'locked',
+                );
+              }
+            } else if (hit.outcome === 'damaged') {
+              nr.hp = hit.remainingHp;
+              nr.hitCooldown = 0.28;
+              nr.wobbleTimer = 0.35;
+              const awayLen = npcDist || 1;
+              const pushX = (nr.x - nextX) / awayLen;
+              const pushZ = (nr.z - nextZ) / awayLen;
+              nr.x += pushX * 0.55;
+              nr.z += pushZ * 0.55;
+              this.spawnCustomDebrisBurst(
+                nr.x,
+                0.85 * nr.def.scale,
+                nr.z,
+                0.45,
+                0.4,
+                0.45,
+                8,
+                nr.def.tier,
+                nr.def.colorHex,
+                nr.def.accentHex,
+                pushX,
+                pushZ,
+              );
+              this.audio.playWallHit(false);
+              this.swingTimer = Math.max(this.swingTimer, 0.26);
+              this.emitChaosImpact(nr.x, 0.85 * nr.def.scale, nr.z, 1.0, false);
+              this.emitProjectedCue(
+                nr.x,
+                1.5 * nr.def.scale,
+                nr.z,
+                `-${hit.damage} (${nr.hp} HP)`,
+                'xp',
+              );
+            } else if (hit.outcome === 'destroyed') {
+              nr.destroyed = true;
+              nr.hp = 0;
+              nr.rig.root.visible = false;
+              this.saveState.destroyedNpcIds.push(nr.def.id);
+              this.saveState.xp = hit.newXp;
+              this.saveState.powerLevel = hit.newLevel;
+              this.saveState.score += hit.scoreGained;
+
+              handlePossibleLevelUp(hit.newLevel, hit.leveledUp);
+
+              const dirLen = npcDist || 1;
+              this.spawnCustomDebrisBurst(
+                nr.x,
+                0.8 * nr.def.scale,
+                nr.z,
+                0.65,
+                0.6,
+                0.65,
+                22,
+                nr.def.tier + 2,
+                nr.def.accentHex,
+                nr.def.colorHex,
+                (nr.x - nextX) / dirLen,
+                (nr.z - nextZ) / dirLen,
+              );
+              this.swingTimer = Math.max(this.swingTimer, 0.34);
+              this.emitChaosImpact(nr.x, 0.9 * nr.def.scale, nr.z, 1.65, true);
+              // Joyful synthesized fanfare ("tarattatataaaa")!
+              this.audio.playNpcFanfare(nr.def.tier);
+              this.squashX = 1.22;
+              this.squashY = 0.8;
+              this.hitstopTimer = 0.045;
+              this.trauma = Math.min(1, this.trauma + 0.4);
+              this.emitProjectedCue(
+                nr.x,
+                1.65 * nr.def.scale,
+                nr.z,
+                `${nr.def.label}! +${hit.xpGained} XP`,
+                'xp',
+              );
+              stateMutated = true;
+            }
+          }
         }
       }
     }
@@ -1127,7 +2044,7 @@ export class SmashWorld {
     this.playerRig.bodyGroup.position.y = bob;
     this.playerRig.bodyGroup.scale.set(this.squashX, this.squashY, this.squashX);
     this.playerRig.leftArm.rotation.x = stride * 0.65;
-    this.playerRig.rightArm.rotation.x = -stride * 0.65;
+    this.animateWeapons(dt, movedDist, stride);
     this.playerRig.leftFoot.position.z = 0.02 + stride * 0.14;
     this.playerRig.rightFoot.position.z = 0.02 - stride * 0.14;
     this.playerRig.crownGem.rotation.y += dt * 2.2;
@@ -1148,31 +2065,54 @@ export class SmashWorld {
     const px = this.saveState.playerPos.x;
     const pz = this.saveState.playerPos.z;
     const levelInfo = getLevelInfo(this.saveState.powerLevel);
-    const camHeight = 11.4 + (levelInfo.characterScale - 1) * 2.8;
-    const camDist = 10.6 + (levelInfo.characterScale - 1) * 2.4;
-
-    const targetFov = this.dashTimer > 0 ? 52.5 : 48;
-    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 10, dt);
-      this.camera.updateProjectionMatrix();
-    }
-
-    const orbit = computeCameraOrbitOffset(this.cameraYaw, camDist);
-    const desiredX = px + orbit.offsetX;
-    const desiredY = camHeight;
-    const desiredZ = pz + orbit.offsetZ;
-
-    const dampFactor = 1 - Math.exp(-8.5 * dt);
-    this.camera.position.x += (desiredX - this.camera.position.x) * dampFactor;
-    this.camera.position.y += (desiredY - this.camera.position.y) * dampFactor;
-    this.camera.position.z += (desiredZ - this.camera.position.z) * dampFactor;
 
     const shake = this.trauma * this.trauma * 0.32;
     const sx = (Math.random() - 0.5) * shake;
     const sy = (Math.random() - 0.5) * shake;
 
-    _v1.set(px + orbit.forwardX * 0.6 + sx, 0.7 + sy, pz + orbit.forwardZ * 0.6);
-    this.camera.lookAt(_v1);
+    if (this.viewMode === 'first_person') {
+      const fp = computeFirstPersonCameraTransform(
+        px,
+        pz,
+        levelInfo.characterScale,
+        this.cameraYaw,
+        this.cameraPitch,
+      );
+      const fpFov = Math.max(30, Math.min(84, 58 * this.cameraZoom)) + (this.dashTimer > 0 ? 4.5 : 0);
+      if (Math.abs(this.camera.fov - fpFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.damp(this.camera.fov, fpFov, 12, dt);
+        this.camera.updateProjectionMatrix();
+      }
+      const fpDamp = 1 - Math.exp(-18 * dt);
+      this.camera.position.x += (fp.camX + sx * 0.4 - this.camera.position.x) * fpDamp;
+      this.camera.position.y += (fp.camY + sy * 0.4 - this.camera.position.y) * fpDamp;
+      this.camera.position.z += (fp.camZ - this.camera.position.z) * fpDamp;
+
+      _v1.set(fp.lookX, fp.lookY, fp.lookZ);
+      this.camera.lookAt(_v1);
+    } else {
+      const camHeight = (11.4 + (levelInfo.characterScale - 1) * 2.8) * this.cameraZoom;
+      const camDist = (10.6 + (levelInfo.characterScale - 1) * 2.4) * this.cameraZoom;
+
+      const targetFov = this.dashTimer > 0 ? 52.5 : 48;
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 10, dt);
+        this.camera.updateProjectionMatrix();
+      }
+
+      const orbit = computeCameraOrbitOffset(this.cameraYaw, camDist);
+      const desiredX = px + orbit.offsetX;
+      const desiredY = camHeight;
+      const desiredZ = pz + orbit.offsetZ;
+
+      const dampFactor = 1 - Math.exp(-8.5 * dt);
+      this.camera.position.x += (desiredX - this.camera.position.x) * dampFactor;
+      this.camera.position.y += (desiredY - this.camera.position.y) * dampFactor;
+      this.camera.position.z += (desiredZ - this.camera.position.z) * dampFactor;
+
+      _v1.set(px + orbit.forwardX * 0.6 + sx, 0.7 + sy, pz + orbit.forwardZ * 0.6);
+      this.camera.lookAt(_v1);
+    }
 
     this.keyLight.position.set(px + 14, 26, pz + 16);
     this.keyLight.target.position.set(px, 0, pz);
@@ -1244,6 +2184,146 @@ export class SmashWorld {
     const levelInfo = getLevelInfo(this.saveState.powerLevel);
     this.smashRing.scale.setScalar((0.7 + t * 2.1) * levelInfo.characterScale);
     (this.smashRing.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.55;
+  }
+
+  private animateWeapons(dt: number, movedDist: number, stride: number): void {
+    const swingP = this.swingTimer > 0 ? 1 - this.swingTimer / 0.34 : 0;
+    const attackCurve = swingP > 0 ? Math.sin(swingP * Math.PI) : 0;
+    const style = this.equippedWeapon.style;
+
+    // 1. Third-person weapon & right arm pose
+    let pitch = 0;
+    let yaw = 0;
+    let roll = 0;
+    let thrustZ = 0;
+    if (style === 'swing' || style === 'slam') {
+      const windup = swingP > 0 && swingP < 0.28 ? -Math.sin((swingP / 0.28) * Math.PI * 0.5) * 0.6 : 0;
+      const slam = swingP >= 0.28 ? Math.sin(((swingP - 0.28) / 0.72) * Math.PI) * (style === 'slam' ? 1.45 : 1.15) : 0;
+      pitch = windup + slam;
+      yaw = -attackCurve * 0.55;
+      roll = attackCurve * 0.35;
+    } else if (style === 'thrust') {
+      thrustZ = attackCurve * 0.42 + Math.sin(this.weaponTime * 42) * (swingP > 0 ? 0.08 : 0.015);
+      pitch = 0.25 + attackCurve * 0.35;
+    } else if (style === 'spin') {
+      thrustZ = attackCurve * 0.32;
+      pitch = attackCurve * 0.32;
+      yaw = Math.sin(this.weaponTime * 18) * (swingP > 0 ? 0.16 : 0.03);
+    } else if (style === 'flame') {
+      thrustZ = -attackCurve * 0.14;
+      pitch = -attackCurve * 0.18;
+    }
+
+    this.playerRig.rightArm.rotation.x = -stride * 0.45 - 0.35 + pitch * 0.75;
+    this.playerRig.weaponSocket.position.set(0.47, 0.46 + Math.abs(stride) * 0.04, 0.26 + thrustZ);
+    this.playerRig.weaponSocket.rotation.set(pitch, yaw, roll);
+
+    // 2. First-person FPS view-model motion
+    const fpWalkBobY = movedDist > 0.002 ? Math.abs(Math.sin(this.walkDistance * 5.2)) * 0.025 : Math.sin(this.weaponTime * 2.4) * 0.006;
+    const fpWalkBobX = movedDist > 0.002 ? Math.cos(this.walkDistance * 5.2) * 0.018 : 0;
+    this.fpWeaponRoot.position.set(
+      0.44 + fpWalkBobX - attackCurve * 0.12,
+      -0.27 + fpWalkBobY - (style === 'slam' ? attackCurve * 0.08 : 0),
+      -0.66 - thrustZ * 0.35 - attackCurve * 0.14,
+    );
+    this.fpWeaponRoot.rotation.set(-pitch * 0.65, yaw * 0.75, roll * 0.8);
+
+    // 3. Animate mechanical sub-parts (rotors, pistons, flame cones, plasma glow)
+    const rigs = [this.thirdPersonWeapon, this.fpWeaponRig];
+    for (const rig of rigs) {
+      if (!rig) continue;
+      if (rig.rotor) {
+        const rpm = swingP > 0 ? 28 : 10;
+        if (this.equippedWeapon.id === 'circular_saw') {
+          rig.rotor.rotation.x += dt * rpm;
+        } else if (this.equippedWeapon.id === 'drill') {
+          rig.rotor.rotation.z += dt * rpm;
+        } else if (this.equippedWeapon.id === 'chainsaw') {
+          rig.rotor.position.x = Math.sin(this.weaponTime * 65) * (swingP > 0 ? 0.024 : 0.008);
+        } else {
+          rig.rotor.rotation.y += dt * (swingP > 0 ? 14 : 4);
+        }
+      }
+      if (rig.piston) {
+        const freq = swingP > 0 ? 55 : 14;
+        const amp = swingP > 0 ? 0.14 : 0.025;
+        rig.piston.position.y = 0.02 + Math.sin(this.weaponTime * freq) * amp;
+      }
+      if (rig.flameCone) {
+        const baseScale = this.equippedWeapon.id === 'flamethrower'
+          ? (swingP > 0 ? 1.15 + Math.sin(this.weaponTime * 48) * 0.22 : 0.24 + Math.sin(this.weaponTime * 20) * 0.05)
+          : (swingP > 0 ? 1.45 * attackCurve : 0.01);
+        rig.flameCone.scale.setScalar(Math.max(0.01, baseScale));
+        rig.flameCone.rotation.z += dt * 16;
+      }
+      if (rig.glowBlade) {
+        const pulse = 0.92 + Math.sin(this.weaponTime * 18) * 0.12 + attackCurve * 0.25;
+        rig.glowBlade.scale.set(pulse, 1, pulse);
+      }
+    }
+
+    // 4. Sweeping swing arc fade
+    if (this.swingArc.visible) {
+      if (swingP <= 0) {
+        this.swingArc.visible = false;
+      } else {
+        const mat = this.swingArc.material as THREE.MeshBasicMaterial;
+        mat.opacity = Math.max(0, (1 - swingP) * 0.72);
+        this.swingArc.scale.setScalar(0.8 + swingP * 0.75 * this.equippedWeapon.scale);
+      }
+    }
+  }
+
+  private updateChaosPools(dt: number): void {
+    for (const sw of this.shockwaves) {
+      if (!sw.active) continue;
+      sw.age += dt;
+      if (sw.age < 0) {
+        sw.mesh.visible = false;
+        continue;
+      }
+      if (sw.age >= sw.maxAge) {
+        sw.active = false;
+        sw.mesh.visible = false;
+        continue;
+      }
+      sw.mesh.visible = true;
+      const t = sw.age / sw.maxAge;
+      const eased = 1 - Math.pow(1 - t, 2);
+      sw.mesh.scale.setScalar(0.35 + eased * sw.maxScale);
+      (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.78;
+    }
+
+    for (const fp of this.flashPops) {
+      if (!fp.active) continue;
+      fp.age += dt;
+      if (fp.age >= fp.maxAge) {
+        fp.active = false;
+        fp.mesh.visible = false;
+        continue;
+      }
+      const t = fp.age / fp.maxAge;
+      const popScale = t < 0.35
+        ? 0.25 + (t / 0.35) * fp.maxScale
+        : fp.maxScale * (1 - (t - 0.35) / 0.65);
+      fp.mesh.scale.setScalar(Math.max(0.05, popScale));
+      fp.mesh.rotation.y += dt * 12;
+      (fp.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * 0.9);
+    }
+
+    for (const sc of this.scorches) {
+      if (!sc.active) continue;
+      sc.age += dt;
+      if (sc.age >= sc.maxAge) {
+        sc.active = false;
+        sc.mesh.visible = false;
+        continue;
+      }
+      const fade = sc.age > sc.maxAge * 0.55
+        ? Math.max(0, 1 - (sc.age - sc.maxAge * 0.55) / (sc.maxAge * 0.45))
+        : 1;
+      (sc.mesh.material as THREE.MeshBasicMaterial).opacity = 0.42 * fade;
+    }
   }
 
   public dispose(): void {

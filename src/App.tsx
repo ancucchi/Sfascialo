@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CozyAudioEngine } from './audio/cozyAudio';
+import { DestroyedStatsModal } from './components/DestroyedStatsModal';
 import { GameHud } from './components/GameHud';
 import { MapModal } from './components/MapModal';
 import { PauseModal } from './components/PauseModal';
@@ -7,12 +8,19 @@ import { TitleScreen } from './components/TitleScreen';
 import { generateWorldSeed } from './game/prng';
 import {
   SAVE_STORAGE_KEY,
+  buildDestroyedBreakdown,
   buildHudSnapshot,
   createInitialSaveState,
   parseSaveState,
   serializeSaveState,
 } from './game/rules';
-import type { GameHudSnapshot, MapRoomSummary, SaveState } from './game/types';
+import type {
+  CameraViewMode,
+  DestroyedBreakdown,
+  GameHudSnapshot,
+  MapRoomSummary,
+  SaveState,
+} from './game/types';
 import { createInitialWorldGraph, type WorldGraph } from './game/worldGen';
 import { SmashWorld, type FloatingCue, type GameMode } from './three/SmashWorld';
 
@@ -41,15 +49,31 @@ export default function App() {
   }, []);
 
   const [mode, setMode] = useState<GameMode>(autostart ? 'playing' : 'title');
+  const [viewMode, setViewMode] = useState<CameraViewMode>('standard');
   const [mapOpen, setMapOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [mapRooms, setMapRooms] = useState<MapRoomSummary[]>([]);
+  const [breakdown, setBreakdown] = useState<DestroyedBreakdown>({
+    total: 0,
+    propsTotal: 0,
+    npcsTotal: 0,
+    wallsTotal: 0,
+    byLevel: [],
+    byType: [],
+  });
   const [playerPosSnapshot, setPlayerPosSnapshot] = useState<{ x: number; z: number }>(() => {
     const st = initialSaved ?? createInitialSaveState(1);
     return { x: st.playerPos.x, z: st.playerPos.z };
   });
 
   const [hasSave, setHasSave] = useState<boolean>(
-    Boolean(initialSaved && (initialSaved.destroyedIds.length > 0 || initialSaved.xp > 0)),
+    Boolean(
+      initialSaved &&
+        (initialSaved.destroyedIds.length > 0 ||
+          initialSaved.destroyedWallIds.length > 0 ||
+          initialSaved.destroyedNpcIds.length > 0 ||
+          initialSaved.xp > 0),
+    ),
   );
   const [hud, setHud] = useState<GameHudSnapshot>(() => {
     const st = initialSaved ?? createInitialSaveState(1);
@@ -75,16 +99,18 @@ export default function App() {
   const audioRef = useRef<CozyAudioEngine | null>(null);
   const modeRef = useRef<GameMode>(mode);
   const mapOpenRef = useRef<boolean>(mapOpen);
+  const statsOpenRef = useRef<boolean>(statsOpen);
   const bannerTimerRef = useRef<number | null>(null);
   const saveToastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     modeRef.current = mode;
     mapOpenRef.current = mapOpen;
+    statsOpenRef.current = statsOpen;
     document.body.dataset.state = mode;
-    // Pause movement while MapModal is open
-    worldRef.current?.setMode(mapOpen && mode === 'playing' ? 'paused' : mode);
-  }, [mode, mapOpen]);
+    // Pause movement while MapModal or StatsModal is open
+    worldRef.current?.setMode((mapOpen || statsOpen) && mode === 'playing' ? 'paused' : mode);
+  }, [mode, mapOpen, statsOpen]);
 
   const flashSaveIndicator = useCallback(() => {
     setSaveIndicator(true);
@@ -103,7 +129,12 @@ export default function App() {
       reason: 'tick' | 'smash' | 'levelup' | 'unlock' | 'explore',
     ) => {
       writeSavedState(nextState);
-      setHasSave(nextState.destroyedIds.length > 0 || nextState.xp > 0);
+      setHasSave(
+        nextState.destroyedIds.length > 0 ||
+          nextState.destroyedWallIds.length > 0 ||
+          nextState.destroyedNpcIds.length > 0 ||
+          nextState.xp > 0,
+      );
       setHud(buildHudSnapshot(nextState, graph));
       if (reason === 'levelup' || reason === 'unlock' || reason === 'explore') {
         flashSaveIndicator();
@@ -128,6 +159,9 @@ export default function App() {
         setBanner(null);
       }, 3600);
     },
+    onCameraChange: (nextViewMode: CameraViewMode) => {
+      setViewMode(nextViewMode);
+    },
   });
 
   // Mount Three.js world once
@@ -146,19 +180,27 @@ export default function App() {
         callbacksRef.current.onStateChange(st, graph, reason),
       onFloatingCue: (cue) => callbacksRef.current.onFloatingCue(cue),
       onBannerEvent: (ev) => callbacksRef.current.onBannerEvent(ev),
+      onCameraChange: (vm) => callbacksRef.current.onCameraChange(vm),
     });
     worldRef.current = world;
     world.setMode(modeRef.current);
     setHud(buildHudSnapshot(startState, world.getWorldGraph()));
 
+    const unlockAudioOnFirstInput = () => {
+      audioRef.current?.initOnGesture();
+    };
     const handleBeforeUnload = () => {
       if (worldRef.current) {
         writeSavedState(worldRef.current.getSaveState());
       }
     };
 
+    window.addEventListener('pointerdown', unlockAudioOnFirstInput, { once: true });
+    window.addEventListener('keydown', unlockAudioOnFirstInput, { once: true });
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      window.removeEventListener('pointerdown', unlockAudioOnFirstInput);
+      window.removeEventListener('keydown', unlockAudioOnFirstInput);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       if (worldRef.current) {
         writeSavedState(worldRef.current.getSaveState());
@@ -203,11 +245,25 @@ export default function App() {
     const st = worldRef.current.getSaveState();
     setMapRooms(worldRef.current.getMapRooms());
     setPlayerPosSnapshot({ x: st.playerPos.x, z: st.playerPos.z });
+    setStatsOpen(false);
     setMapOpen(true);
   }, []);
 
   const handleCloseMap = useCallback(() => {
     setMapOpen(false);
+  }, []);
+
+  const handleOpenStats = useCallback(() => {
+    if (!worldRef.current) return;
+    const st = worldRef.current.getSaveState();
+    const graph = worldRef.current.getWorldGraph();
+    setBreakdown(buildDestroyedBreakdown(st, graph));
+    setMapOpen(false);
+    setStatsOpen(true);
+  }, []);
+
+  const handleCloseStats = useCallback(() => {
+    setStatsOpen(false);
   }, []);
 
   const handleContinue = useCallback(() => {
@@ -220,6 +276,7 @@ export default function App() {
       document.activeElement.blur();
     }
     setMapOpen(false);
+    setStatsOpen(false);
     setMode('playing');
   }, []);
 
@@ -235,6 +292,8 @@ export default function App() {
     setHasSave(false);
     setBanner(null);
     setMapOpen(false);
+    setStatsOpen(false);
+    setViewMode('standard');
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -243,6 +302,7 @@ export default function App() {
 
   const handlePause = useCallback(() => {
     setMapOpen(false);
+    setStatsOpen(false);
     if (worldRef.current) {
       writeSavedState(worldRef.current.getSaveState());
     }
@@ -258,10 +318,16 @@ export default function App() {
 
   const handleBackToTitle = useCallback(() => {
     setMapOpen(false);
+    setStatsOpen(false);
     if (worldRef.current) {
       const st = worldRef.current.getSaveState();
       writeSavedState(st);
-      setHasSave(st.destroyedIds.length > 0 || st.xp > 0);
+      setHasSave(
+        st.destroyedIds.length > 0 ||
+          st.destroyedWallIds.length > 0 ||
+          st.destroyedNpcIds.length > 0 ||
+          st.xp > 0,
+      );
       setHud(buildHudSnapshot(st, worldRef.current.getWorldGraph()));
     }
     setMode('title');
@@ -277,6 +343,11 @@ export default function App() {
           handleOpenMap();
         }
       } else if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (statsOpenRef.current) {
+          e.preventDefault();
+          handleCloseStats();
+          return;
+        }
         if (mapOpenRef.current) {
           e.preventDefault();
           handleCloseMap();
@@ -289,14 +360,26 @@ export default function App() {
           e.preventDefault();
           handleResume();
         }
-      } else if (e.code === 'KeyM' && modeRef.current === 'playing' && !mapOpenRef.current) {
+      } else if (
+        e.code === 'KeyM' &&
+        modeRef.current === 'playing' &&
+        !mapOpenRef.current &&
+        !statsOpenRef.current
+      ) {
         e.preventDefault();
         handleToggleMusic();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCloseMap, handleOpenMap, handlePause, handleResume, handleToggleMusic]);
+  }, [
+    handleCloseMap,
+    handleCloseStats,
+    handleOpenMap,
+    handlePause,
+    handleResume,
+    handleToggleMusic,
+  ]);
 
   return (
     <main className="relative w-full h-full overflow-hidden">
@@ -318,6 +401,7 @@ export default function App() {
       {mode !== 'title' && (
         <GameHud
           hud={hud}
+          viewMode={viewMode}
           musicMuted={musicMuted}
           sfxMuted={sfxMuted}
           floatingCues={floatingCues}
@@ -326,6 +410,7 @@ export default function App() {
           onToggleMusic={handleToggleMusic}
           onToggleSfx={handleToggleSfx}
           onOpenMap={handleOpenMap}
+          onOpenStats={handleOpenStats}
           onPause={handlePause}
           onDashClick={() => worldRef.current?.triggerDashSmash()}
         />
@@ -337,6 +422,13 @@ export default function App() {
           currentRoomIndex={hud.currentRoomIndex}
           playerPos={playerPosSnapshot}
           onClose={handleCloseMap}
+        />
+      )}
+
+      {statsOpen && mode === 'playing' && (
+        <DestroyedStatsModal
+          breakdown={breakdown}
+          onClose={handleCloseStats}
         />
       )}
 

@@ -1,15 +1,28 @@
 import { generateWorldSeed } from './prng';
 import type {
+  BreakdownLevelEntry,
+  BreakdownTypeEntry,
+  CameraViewMode,
+  DestroyedBreakdown,
   GameHudSnapshot,
   LevelThreshold,
+  NpcDefinition,
   PropDefinition,
   SaveState,
   SmashAttemptResult,
   WallSegment,
+  WeaponDefinition,
 } from './types';
 import { getRoomIndexAtPosition, type WorldGraph } from './worldGen';
 
 export const SAVE_STORAGE_KEY = 'ufficio_smash_save_v2';
+
+export const MIN_CAMERA_ZOOM = 0.42;
+export const MAX_CAMERA_ZOOM = 2.35;
+export const DEFAULT_CAMERA_ZOOM = 1.0;
+
+export const MIN_MAP_ZOOM = 0.08;
+export const MAX_MAP_ZOOM = 5.0;
 
 export const LEVEL_THRESHOLDS: LevelThreshold[] = [
   { level: 1, title: 'Principiante', minXp: 0, nextXp: 260, characterScale: 1.0, smashRadius: 1.05, moveSpeed: 7.4 },
@@ -29,6 +42,170 @@ export const LEVEL_THRESHOLDS: LevelThreshold[] = [
 const INFINITE_STEP_XP = 7500;
 
 export const DEFAULT_SPAWN = { x: -4.5, y: 0, z: 0 };
+
+export const WEAPON_CATALOG: WeaponDefinition[] = [
+  {
+    id: 'hammer',
+    level: 1,
+    name: 'Martello da Carpentiere',
+    shortLabel: 'Martello',
+    style: 'swing',
+    accentColor: '#ea580c',
+    flashColor: '#fde047',
+    shockwaveColor: '#fb923c',
+    shockwaveRings: 1,
+    chaosScale: 1.0,
+    scale: 1.0,
+  },
+  {
+    id: 'crowbar',
+    level: 2,
+    name: 'Piede di Porco Pesante',
+    shortLabel: 'Piede di Porco',
+    style: 'swing',
+    accentColor: '#dc2626',
+    flashColor: '#facc15',
+    shockwaveColor: '#f97316',
+    shockwaveRings: 1,
+    chaosScale: 1.18,
+    scale: 1.08,
+  },
+  {
+    id: 'sledgehammer',
+    level: 3,
+    name: 'Mazza da Demolizione',
+    shortLabel: 'Mazza a 2 Mani',
+    style: 'slam',
+    accentColor: '#10b981',
+    flashColor: '#fef08a',
+    shockwaveColor: '#f59e0b',
+    shockwaveRings: 2,
+    chaosScale: 1.4,
+    scale: 1.18,
+  },
+  {
+    id: 'double_axe',
+    level: 4,
+    name: 'Ascia da Pompiere Doppia',
+    shortLabel: 'Ascia Doppia',
+    style: 'swing',
+    accentColor: '#8b5cf6',
+    flashColor: '#fb7185',
+    shockwaveColor: '#ef4444',
+    shockwaveRings: 2,
+    chaosScale: 1.55,
+    scale: 1.22,
+  },
+  {
+    id: 'chainsaw',
+    level: 5,
+    name: 'Motosega Gigante',
+    shortLabel: 'Motosega',
+    style: 'spin',
+    accentColor: '#f97316',
+    flashColor: '#fde047',
+    shockwaveColor: '#fb923c',
+    shockwaveRings: 2,
+    chaosScale: 1.75,
+    scale: 1.26,
+  },
+  {
+    id: 'jackhammer',
+    level: 6,
+    name: 'Martello Pneumaticone',
+    shortLabel: 'Pneumatico',
+    style: 'thrust',
+    accentColor: '#eab308',
+    flashColor: '#fef08a',
+    shockwaveColor: '#f59e0b',
+    shockwaveRings: 2,
+    chaosScale: 1.9,
+    scale: 1.28,
+  },
+  {
+    id: 'flamethrower',
+    level: 7,
+    name: 'Lanciafiamme Devastante',
+    shortLabel: 'Lanciafiamme',
+    style: 'flame',
+    accentColor: '#ef4444',
+    flashColor: '#ff6b00',
+    shockwaveColor: '#ef4444',
+    shockwaveRings: 2,
+    chaosScale: 2.15,
+    scale: 1.32,
+  },
+  {
+    id: 'circular_saw',
+    level: 8,
+    name: 'Sega Circolare Turbo',
+    shortLabel: 'Sega Turbo',
+    style: 'spin',
+    accentColor: '#06b6d4',
+    flashColor: '#67e8f9',
+    shockwaveColor: '#38bdf8',
+    shockwaveRings: 2,
+    chaosScale: 2.3,
+    scale: 1.35,
+  },
+  {
+    id: 'drill',
+    level: 9,
+    name: 'Trivella Sfondamuri',
+    shortLabel: 'Trivella',
+    style: 'spin',
+    accentColor: '#14b8a6',
+    flashColor: '#fde047',
+    shockwaveColor: '#14b8a6',
+    shockwaveRings: 3,
+    chaosScale: 2.5,
+    scale: 1.38,
+  },
+  {
+    id: 'rocket_launcher',
+    level: 10,
+    name: 'Lanciarazzi Aziendale',
+    shortLabel: 'Lanciarazzi',
+    style: 'flame',
+    accentColor: '#f59e0b',
+    flashColor: '#ff4500',
+    shockwaveColor: '#f97316',
+    shockwaveRings: 3,
+    chaosScale: 2.75,
+    scale: 1.42,
+  },
+  {
+    id: 'laser_sword',
+    level: 11,
+    name: 'Spada Laser Iper-Ruggente',
+    shortLabel: 'Spada Laser',
+    style: 'swing',
+    accentColor: '#a855f7',
+    flashColor: '#f0abfc',
+    shockwaveColor: '#c084fc',
+    shockwaveRings: 3,
+    chaosScale: 2.95,
+    scale: 1.45,
+  },
+  {
+    id: 'seismic_maul',
+    level: 12,
+    name: 'Maglio Sismico Cosmico',
+    shortLabel: 'Maglio Cosmico',
+    style: 'slam',
+    accentColor: '#f43f5e',
+    flashColor: '#38bdf8',
+    shockwaveColor: '#f43f5e',
+    shockwaveRings: 3,
+    chaosScale: 3.25,
+    scale: 1.5,
+  },
+];
+
+export function getWeaponForLevel(powerLevel: number): WeaponDefinition {
+  const idx = Math.max(0, Math.min(WEAPON_CATALOG.length - 1, Math.floor(powerLevel) - 1));
+  return WEAPON_CATALOG[idx];
+}
 
 export function getLevelFromXp(xp: number): number {
   if (xp < 28000) {
@@ -133,6 +310,9 @@ export function createInitialSaveState(worldSeed = generateWorldSeed()): SaveSta
     playerPos: { ...DEFAULT_SPAWN },
     playerRotY: Math.PI / 2,
     destroyedIds: [],
+    destroyedWallIds: [],
+    destroyedNpcIds: [],
+    wallHpMap: {},
     visitedRoomIndices: [0],
     unlockedRoomIndices: [0],
     musicMuted: false,
@@ -182,6 +362,23 @@ export function parseSaveState(raw: string | null): SaveState | null {
       ? parsed.destroyedIds.filter((id): id is string => typeof id === 'string')
       : [];
 
+    const destroyedWallIds = Array.isArray(parsed.destroyedWallIds)
+      ? parsed.destroyedWallIds.filter((id): id is string => typeof id === 'string')
+      : [];
+
+    const destroyedNpcIds = Array.isArray(parsed.destroyedNpcIds)
+      ? parsed.destroyedNpcIds.filter((id): id is string => typeof id === 'string')
+      : [];
+
+    const wallHpMap: Record<string, number> = {};
+    if (parsed.wallHpMap && typeof parsed.wallHpMap === 'object') {
+      for (const [k, v] of Object.entries(parsed.wallHpMap)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          wallHpMap[k] = v;
+        }
+      }
+    }
+
     const visitedSet = new Set<number>([0]);
     if (Array.isArray(parsed.visitedRoomIndices)) {
       for (const idx of parsed.visitedRoomIndices) {
@@ -212,6 +409,9 @@ export function parseSaveState(raw: string | null): SaveState | null {
           ? parsed.playerRotY
           : Math.PI / 2,
       destroyedIds,
+      destroyedWallIds,
+      destroyedNpcIds,
+      wallHpMap,
       visitedRoomIndices: Array.from(visitedSet),
       unlockedRoomIndices: Array.from(unlockedSet),
       musicMuted: Boolean(parsed.musicMuted),
@@ -230,13 +430,17 @@ export interface AABBBox {
   maxZ: number;
 }
 
-export function wallsToAABBs(walls: WallSegment[]): AABBBox[] {
-  return walls.map((w) => ({
+export function wallToAABB(w: WallSegment): AABBBox {
+  return {
     minX: w.x - w.w / 2,
     maxX: w.x + w.w / 2,
     minZ: w.z - w.d / 2,
     maxZ: w.z + w.d / 2,
-  }));
+  };
+}
+
+export function wallsToAABBs(walls: WallSegment[]): AABBBox[] {
+  return walls.map(wallToAABB);
 }
 
 export function propToAABB(prop: PropDefinition): AABBBox {
@@ -328,6 +532,37 @@ export function computeCameraRelativeMove(
   };
 }
 
+export function computeContextualControls(
+  keys: ReadonlySet<string>,
+  viewMode: CameraViewMode,
+): { inputForward: number; inputRight: number; yawTurn: number } {
+  let inputForward = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) inputForward += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) inputForward -= 1;
+
+  if (viewMode === 'first_person') {
+    // In First-Person: A/D and Left/Right arrows rotate the camera view; Q/E strafe sideways
+    let yawTurn = 0;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) yawTurn += 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) yawTurn -= 1;
+
+    let inputRight = 0;
+    if (keys.has('KeyQ')) inputRight -= 1;
+    if (keys.has('KeyE')) inputRight += 1;
+    return { inputForward, inputRight, yawTurn };
+  }
+
+  // Standard Third-Person: A/D and Left/Right arrows move sideways; Q/E rotate the orbit camera
+  let inputRight = 0;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) inputRight -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) inputRight += 1;
+
+  let yawTurn = 0;
+  if (keys.has('KeyQ')) yawTurn += 1;
+  if (keys.has('KeyE')) yawTurn -= 1;
+  return { inputForward, inputRight, yawTurn };
+}
+
 export function computeAimDirection(
   fromX: number,
   fromZ: number,
@@ -347,6 +582,192 @@ export function computeAimDirection(
   };
 }
 
+export function clampCameraZoom(zoomScale: number): number {
+  return Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, zoomScale));
+}
+
+export function stepCameraZoom(currentScale: number, delta: number): number {
+  // Negative delta = zoom in (closer camera), positive delta = zoom out (farther camera)
+  return clampCameraZoom(+(currentScale + delta).toFixed(3));
+}
+
+export function toggleCameraViewMode(current: CameraViewMode): CameraViewMode {
+  return current === 'standard' ? 'first_person' : 'standard';
+}
+
+export function computeFirstPersonCameraTransform(
+  playerX: number,
+  playerZ: number,
+  characterScale: number,
+  cameraYaw: number,
+  cameraPitch: number,
+): {
+  camX: number;
+  camY: number;
+  camZ: number;
+  lookX: number;
+  lookY: number;
+  lookZ: number;
+} {
+  const sin = Math.sin(cameraYaw);
+  const cos = Math.cos(cameraYaw);
+  const forwardX = -sin;
+  const forwardZ = -cos;
+  const pitchClamped = Math.max(-0.55, Math.min(0.45, cameraPitch));
+  const cosPitch = Math.cos(pitchClamped);
+  const sinPitch = Math.sin(pitchClamped);
+
+  const eyeY = 1.06 * characterScale;
+  const camX = playerX + forwardX * 0.16 * characterScale;
+  const camZ = playerZ + forwardZ * 0.16 * characterScale;
+
+  return {
+    camX,
+    camY: eyeY,
+    camZ,
+    lookX: camX + forwardX * cosPitch * 8,
+    lookY: eyeY + sinPitch * 8,
+    lookZ: camZ + forwardZ * cosPitch * 8,
+  };
+}
+
+export function clampMapZoom(zoom: number): number {
+  return Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, zoom));
+}
+
+export function computeResponsiveMapViewBox(
+  containerWidth: number,
+  containerHeight: number,
+  windowWidth: number,
+  windowHeight: number,
+): { minX: number; minY: number; width: number; height: number; baseScale: number } {
+  const safeW = Math.max(320, containerWidth || windowWidth || 800);
+  const safeH = Math.max(220, containerHeight || windowHeight || 520);
+  const refMin = Math.max(360, Math.min(windowWidth || safeW, windowHeight || safeH));
+  const baseScale = Math.max(0.62, Math.min(1.35, refMin / 820));
+  const vbW = safeW / baseScale;
+  const vbH = safeH / baseScale;
+  return {
+    minX: -vbW / 2,
+    minY: -vbH / 2,
+    width: vbW,
+    height: vbH,
+    baseScale,
+  };
+}
+
+export function computeSmashDamage(powerLevel: number, isDashing: boolean): number {
+  const base = 75 + powerLevel * 28;
+  return Math.round(base * (isDashing ? 1.85 : 1.0));
+}
+
+export interface EntityHitResult {
+  outcome: 'locked' | 'damaged' | 'destroyed';
+  damage: number;
+  remainingHp: number;
+  xpGained: number;
+  scoreGained: number;
+  newXp: number;
+  newLevel: number;
+  leveledUp: boolean;
+}
+
+export function resolveWallHitAttempt(
+  state: Pick<SaveState, 'xp' | 'powerLevel'>,
+  wall: Pick<WallSegment, 'tier' | 'maxHp' | 'xp'>,
+  currentHp: number,
+  isDashing: boolean,
+): EntityHitResult {
+  if (!canSmashProp(state.powerLevel, wall.tier)) {
+    return {
+      outcome: 'locked',
+      damage: 0,
+      remainingHp: currentHp,
+      xpGained: 0,
+      scoreGained: 0,
+      newXp: state.xp,
+      newLevel: state.powerLevel,
+      leveledUp: false,
+    };
+  }
+  const damage = computeSmashDamage(state.powerLevel, isDashing);
+  const remainingHp = Math.max(0, currentHp - damage);
+  if (remainingHp > 0) {
+    return {
+      outcome: 'damaged',
+      damage,
+      remainingHp,
+      xpGained: 0,
+      scoreGained: 0,
+      newXp: state.xp,
+      newLevel: state.powerLevel,
+      leveledUp: false,
+    };
+  }
+  const xpGained = wall.xp;
+  const scoreGained = wall.xp * 10;
+  const newXp = state.xp + xpGained;
+  const newLevel = getLevelFromXp(newXp);
+  return {
+    outcome: 'destroyed',
+    damage,
+    remainingHp: 0,
+    xpGained,
+    scoreGained,
+    newXp,
+    newLevel,
+    leveledUp: newLevel > state.powerLevel,
+  };
+}
+
+export function resolveNpcHitAttempt(
+  state: Pick<SaveState, 'xp' | 'powerLevel'>,
+  npc: Pick<NpcDefinition, 'tier' | 'maxHp' | 'xp'>,
+  currentHp: number,
+  isDashing: boolean,
+): EntityHitResult {
+  if (!canSmashProp(state.powerLevel, npc.tier)) {
+    return {
+      outcome: 'locked',
+      damage: 0,
+      remainingHp: currentHp,
+      xpGained: 0,
+      scoreGained: 0,
+      newXp: state.xp,
+      newLevel: state.powerLevel,
+      leveledUp: false,
+    };
+  }
+  const damage = computeSmashDamage(state.powerLevel, isDashing);
+  const remainingHp = Math.max(0, currentHp - damage);
+  if (remainingHp > 0) {
+    return {
+      outcome: 'damaged',
+      damage,
+      remainingHp,
+      xpGained: 0,
+      scoreGained: 0,
+      newXp: state.xp,
+      newLevel: state.powerLevel,
+      leveledUp: false,
+    };
+  }
+  const xpGained = npc.xp;
+  const scoreGained = npc.xp * 10;
+  const newXp = state.xp + xpGained;
+  const newLevel = getLevelFromXp(newXp);
+  return {
+    outcome: 'destroyed',
+    damage,
+    remainingHp: 0,
+    xpGained,
+    scoreGained,
+    newXp,
+    newLevel,
+    leveledUp: newLevel > state.powerLevel,
+  };
+}
+
 export function buildHudSnapshot(state: SaveState, graph: WorldGraph): GameHudSnapshot {
   const levelInfo = getLevelInfo(state.powerLevel);
   const { ratio, xpToNext } = getLevelProgressRatio(state.xp);
@@ -358,6 +779,12 @@ export function buildHudSnapshot(state: SaveState, graph: WorldGraph): GameHudSn
     return sum + (r ? r.props.length : 0);
   }, 0);
 
+  const destroyedPropsCount = state.destroyedIds.length;
+  const destroyedWallsCount = state.destroyedWallIds.length;
+  const destroyedNpcsCount = state.destroyedNpcIds.length;
+  const destroyedCount = destroyedPropsCount + destroyedWallsCount + destroyedNpcsCount;
+  const weapon = getWeaponForLevel(state.powerLevel);
+
   return {
     xp: state.xp,
     powerLevel: state.powerLevel,
@@ -365,12 +792,92 @@ export function buildHudSnapshot(state: SaveState, graph: WorldGraph): GameHudSn
     levelProgress: ratio,
     xpToNext,
     score: state.score,
-    destroyedCount: state.destroyedIds.length,
+    destroyedCount,
+    destroyedPropsCount,
+    destroyedWallsCount,
+    destroyedNpcsCount,
     discoveredPropsCount,
     currentRoomIndex,
     currentRoomName: room.name,
     currentRoomSubtitle: room.subtitle,
     visitedRoomsCount: state.visitedRoomIndices.length,
     unlockedRoomsCount: state.unlockedRoomIndices.length,
+    weaponId: weapon.id,
+    weaponName: weapon.name,
+    weaponAccentColor: weapon.accentColor,
+  };
+}
+
+export function buildDestroyedBreakdown(
+  state: Pick<SaveState, 'destroyedIds' | 'destroyedWallIds' | 'destroyedNpcIds'>,
+  graph: WorldGraph,
+): DestroyedBreakdown {
+  const propSet = new Set(state.destroyedIds);
+  const wallSet = new Set(state.destroyedWallIds);
+  const npcSet = new Set(state.destroyedNpcIds);
+
+  const levelMap = new Map<number, BreakdownLevelEntry>();
+  const typeMap = new Map<string, BreakdownTypeEntry>();
+
+  const bumpLevel = (tier: number, kind: 'prop' | 'npc' | 'wall') => {
+    let entry = levelMap.get(tier);
+    if (!entry) {
+      entry = { tier, totalCount: 0, propsCount: 0, npcsCount: 0, wallsCount: 0 };
+      levelMap.set(tier, entry);
+    }
+    entry.totalCount += 1;
+    if (kind === 'prop') entry.propsCount += 1;
+    else if (kind === 'npc') entry.npcsCount += 1;
+    else entry.wallsCount += 1;
+  };
+
+  const bumpType = (
+    category: BreakdownTypeEntry['category'],
+    label: string,
+    tier: number,
+  ) => {
+    const key = `${category}::${label}::${tier}`;
+    let entry = typeMap.get(key);
+    if (!entry) {
+      entry = { category, label, tier, count: 0 };
+      typeMap.set(key, entry);
+    }
+    entry.count += 1;
+  };
+
+  let propsTotal = 0;
+  let npcsTotal = 0;
+  let wallsTotal = 0;
+
+  for (const room of graph.rooms) {
+    for (const prop of room.props) {
+      if (!propSet.has(prop.id)) continue;
+      propsTotal += 1;
+      bumpLevel(prop.tier, 'prop');
+      bumpType('Oggetti', prop.label, prop.tier);
+    }
+    for (const npc of room.npcs) {
+      if (!npcSet.has(npc.id)) continue;
+      npcsTotal += 1;
+      bumpLevel(npc.tier, 'npc');
+      bumpType('Personaggi Mobili', npc.label, npc.tier);
+    }
+    for (const wall of room.walls) {
+      if (!wallSet.has(wall.id)) continue;
+      wallsTotal += 1;
+      bumpLevel(wall.tier, 'wall');
+      bumpType('Muri e Barriere', wall.label, wall.tier);
+    }
+  }
+
+  return {
+    total: propsTotal + npcsTotal + wallsTotal,
+    propsTotal,
+    npcsTotal,
+    wallsTotal,
+    byLevel: Array.from(levelMap.values()).sort((a, b) => a.tier - b.tier),
+    byType: Array.from(typeMap.values()).sort(
+      (a, b) => b.count - a.count || a.tier - b.tier || a.label.localeCompare(b.label),
+    ),
   };
 }
