@@ -54,7 +54,7 @@
 L'applicazione è progettata per funzionare in una **rete locale completamente isolata su Windows 11 con IIS e protocollo HTTP puro (senza HTTPS)** anche quando pubblicata in **sotto-percorsi o applicazioni annidate** (ad esempio `http://server/webapp/sfascialo/`):
 
 - **Percorsi relativi puri (`base: './'`)**: Tutti i chunk JavaScript/CSS (`./assets/...`) vengono risolti relativamente alla cartella corrente, senza mai riferirsi alla root `/`.
-- **Gestione automatica dello slash finale & `web.config` IIS**: L'entry `index.html` normalizza automaticamente eventuali accessi senza slash finale (`/webapp/sfascialo` → `/webapp/sfascialo/`), include una favicon SVG inline (zero richieste 404 a `/favicon.ico`) e nella cartella `dist/` viene incluso un file `web.config` compatibile con IIS standard (senza moduli aggiuntivi obbligatori).
+- **Gestione automatica dello slash finale & `web.config` IIS**: L'entry `index.html` normalizza automaticamente eventuali accessi senza slash finale (`/webapp/sfascialo` → `/webapp/sfascialo/`), collega la favicon relativa `./favicon.svg` inclusa nel build e nella cartella `dist/` viene copiato un file `web.config` compatibile con IIS standard (senza moduli aggiuntivi obbligatori).
 - **Zero dipendenze esterne**: Nessun CDN, Google Fonts o risorsa remota; font di sistema locali, icone SVG inline e bundle statico suddiviso in chunk (`three-vendor` / `react-vendor`).
 - **Compatibilità HTTP puro (No Secure Context)**: Non utilizza Service Worker, `crypto.subtle` né Pointer Lock bloccante; la rotazione in prima persona supporta pienamente trascinamento del mouse e tastiera.
 - **Audio Web API sbloccato su input**: `AudioContext` viene inizializzato e riattivato al primo click o pressione di un tasto per funzionare in modo fluido via HTTP.
@@ -71,4 +71,4 @@ npx tsx --test src/game/rules.test.ts
 
 ---
 
-*[Github](https://github.com/ancucchi/Sfascialo) Versione 1.10 Rilasciata il 05 dicembre 2026 - Made by Ancucchi*
+*[Github](https://github.com/ancucchi/Sfascialo) Versione 1.11 Rilasciata il 05 dicembre 2026 - Made by Ancucchi*

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#ea580c" />
+  <rect x="5" y="5" width="54" height="54" rx="12" fill="#f97316" />
+  <!-- Cozy office mug -->
+  <rect x="16" y="24" width="23" height="24" rx="4.5" fill="#fff7ed" />
+  <path
+    d="M39 29.5 h5.5 a4.5 4.5 0 0 1 0 11 H39"
+    fill="none"
+    stroke="#fff7ed"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <!-- Crack on mug -->
+  <path
+    d="M27 25 l-3 7 l4 4 l-2.5 6"
+    fill="none"
+    stroke="#ea580c"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Cartoon smash sparks -->
+  <path
+    d="M11 15 l7 5.5 M48 13 l-5.5 6.5 M11 50 l6 -4.5 M50 48 l-5 -3.5"
+    stroke="#fde047"
+    stroke-width="3.6"
+    stroke-linecap="round"
+  />
+</svg>
