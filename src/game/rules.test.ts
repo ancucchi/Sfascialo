@@ -14,6 +14,7 @@ import {
   computeContextualControls,
   computeFirstPersonCameraTransform,
   computeResponsiveMapViewBox,
+  computeTopDownCameraTransform,
   computeTouchDragControls,
   createInitialSaveState,
   detectTouchMobileEnvironment,
@@ -178,7 +179,7 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
   assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
-  assert.equal(APP_VERSION, '1.9');
+  assert.equal(APP_VERSION, '1.10');
   assert.match(APP_RELEASE_DATE, /^\d{2} [a-z]+ \d{4}$/);
   assert.equal(APP_AUTHOR_CREDIT, 'Made by Ancucchi');
 });
@@ -209,7 +210,13 @@ test('camera zoom stepping, first-person toggle, and responsive extended map zoo
   assert.equal(stepCameraZoom(2.3, 1.0), 2.35);
 
   assert.equal(toggleCameraViewMode('standard'), 'first_person');
-  assert.equal(toggleCameraViewMode('first_person'), 'standard');
+  assert.equal(toggleCameraViewMode('first_person'), 'top_down');
+  assert.equal(toggleCameraViewMode('top_down'), 'standard');
+
+  const td = computeTopDownCameraTransform(2, 3, 1.0, 0, 1.0);
+  assert.ok(td.camY >= 20);
+  assert.ok(Math.abs(td.camX - 2) < 1e-6);
+  assert.ok(td.camZ > td.lookZ);
 
   const fp = computeFirstPersonCameraTransform(2, 3, 1.2, 0, 0);
   assert.ok(fp.camY > 1.2);

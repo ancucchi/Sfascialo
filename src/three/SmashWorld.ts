@@ -8,6 +8,7 @@ import {
   computeCameraRelativeMove,
   computeContextualControls,
   computeFirstPersonCameraTransform,
+  computeTopDownCameraTransform,
   computeTouchDragControls,
   detectTouchMobileEnvironment,
   formatVideoModeLabel,
@@ -363,6 +364,7 @@ export class SmashWorld {
           antialias: true,
           depth: true,
           stencil: true,
+          preserveDrawingBuffer: true,
           powerPreference: 'high-performance',
           failIfMajorPerformanceCaveat: false,
         },
@@ -374,6 +376,7 @@ export class SmashWorld {
           antialias: false,
           depth: true,
           stencil: false,
+          preserveDrawingBuffer: true,
           powerPreference: 'default',
           failIfMajorPerformanceCaveat: false,
         },
@@ -385,6 +388,7 @@ export class SmashWorld {
           antialias: false,
           depth: true,
           stencil: false,
+          preserveDrawingBuffer: true,
           powerPreference: 'default',
           failIfMajorPerformanceCaveat: false,
         },
@@ -396,6 +400,7 @@ export class SmashWorld {
           antialias: false,
           depth: true,
           stencil: false,
+          preserveDrawingBuffer: true,
           powerPreference: 'default',
           failIfMajorPerformanceCaveat: false,
         },
@@ -433,6 +438,7 @@ export class SmashWorld {
           canvas: candidateCanvas,
           context: gl,
           antialias: !isSoftware && Boolean(attempt.attrs.antialias),
+          preserveDrawingBuffer: true,
           powerPreference: 'default',
         });
         return {
@@ -1447,7 +1453,7 @@ export class SmashWorld {
 
   public toggleViewMode(): void {
     this.viewMode = toggleCameraViewMode(this.viewMode);
-    this.playerRig.root.visible = this.viewMode === 'standard';
+    this.playerRig.root.visible = this.viewMode !== 'first_person';
     this.fpWeaponRoot.visible = this.viewMode === 'first_person' && this.mode !== 'title';
     if (this.viewMode === 'first_person') {
       // Align FP look direction smoothly to current camera orientation
@@ -2441,6 +2447,26 @@ export class SmashWorld {
 
       _v1.set(fp.lookX, fp.lookY, fp.lookZ);
       this.camera.lookAt(_v1);
+    } else if (this.viewMode === 'top_down') {
+      const td = computeTopDownCameraTransform(
+        px,
+        pz,
+        levelInfo.characterScale,
+        this.cameraYaw,
+        this.cameraZoom,
+      );
+      const targetFov = this.dashTimer > 0 ? 50 : 46;
+      if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 10, dt);
+        this.camera.updateProjectionMatrix();
+      }
+      const dampFactor = 1 - Math.exp(-9.5 * dt);
+      this.camera.position.x += (td.camX - this.camera.position.x) * dampFactor;
+      this.camera.position.y += (td.camY - this.camera.position.y) * dampFactor;
+      this.camera.position.z += (td.camZ - this.camera.position.z) * dampFactor;
+
+      _v1.set(td.lookX + sx, td.lookY + sy, td.lookZ);
+      this.camera.lookAt(_v1);
     } else {
       // Lower 3rd-person chase perspective so depth, room walls, character & weapon are clearly 3D
       const camHeight = (7.1 + (levelInfo.characterScale - 1) * 2.1) * this.cameraZoom;
@@ -2701,7 +2727,7 @@ export class SmashWorld {
       const cell = mount.cell;
       const rcx = cell.gx * ROOM_SIZE;
       const rcz = cell.gz * ROOM_SIZE;
-      if (Math.hypot(rcx - focusX, rcz - focusZ) > 54) continue;
+      if (Math.hypot(rcx - focusX, rcz - focusZ) > 66) continue;
       nearbyRooms.push({
         cell,
         rootGroup: mount.rootGroup,
@@ -2721,7 +2747,7 @@ export class SmashWorld {
       extraRoots: [this.playerRig.root, this.smashRing, this.swingArc],
       fpWeaponRoot: this.fpWeaponRoot,
       playerShadow:
-        this.viewMode === 'standard' && this.mode !== 'title'
+        this.viewMode !== 'first_person' && this.mode !== 'title'
           ? {
               x: this.saveState.playerPos.x,
               z: this.saveState.playerPos.z,

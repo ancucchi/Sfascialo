@@ -666,18 +666,18 @@ export function renderSoftware3DFrame(frame: SoftwareSceneFrame): void {
     const { cell, rootGroup } = frame.rooms[rIdx];
     const rcx = cell.gx * ROOM_SIZE;
     const rcz = cell.gz * ROOM_SIZE;
-    if (Math.hypot(rcx - proj.camX, rcz - proj.camZ) > 46) continue;
+    if (Math.hypot(rcx - proj.camX, rcz - proj.camZ) > 60) continue;
 
     // Skip rootGroup.children[0] (the big 20x20 floor PlaneGeometry) and indoor rug at index 1
     const startChild = cell.isOutdoor ? 1 : 2;
     for (let c = startChild; c < rootGroup.children.length; c++) {
-      collectObjectMeshes(rootGroup.children[c], proj, viewMat, sceneTris, 38, false);
+      collectObjectMeshes(rootGroup.children[c], proj, viewMat, sceneTris, 56, false);
     }
   }
 
-  // Extra scene roots: playerRig, playerShadow, smashRing, swingArc
+  // Extra scene roots: playerRig, smashRing, swingArc
   for (let i = 0; i < frame.extraRoots.length; i++) {
-    collectObjectMeshes(frame.extraRoots[i], proj, viewMat, sceneTris, 38, false);
+    collectObjectMeshes(frame.extraRoots[i], proj, viewMat, sceneTris, 56, false);
   }
 
   // Flying 3D debris cubes

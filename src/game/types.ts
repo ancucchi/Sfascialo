@@ -79,7 +79,7 @@ export type PropKind =
   | 'truck'
   | 'forklift';
 
-export type CameraViewMode = 'standard' | 'first_person';
+export type CameraViewMode = 'standard' | 'first_person' | 'top_down';
 
 export type WeaponId =
   | 'hammer'

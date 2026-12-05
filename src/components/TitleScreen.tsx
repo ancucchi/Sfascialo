@@ -154,7 +154,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Single flat borderless control hint & italic credit footer in bottom safe margin */}
       <div className="flex flex-col gap-1 pointer-events-auto">
         <div className="text-xs font-medium text-slate-600 tracking-wide">
-          WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Prima Persona · Spazio / Click Scatta · G Mappa · Esc Pausa
+          WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Cambia Vista · Spazio / Click Scatta · G Mappa · Esc Pausa
         </div>
         <CreditFooter />
       </div>

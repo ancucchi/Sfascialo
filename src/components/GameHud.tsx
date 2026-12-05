@@ -141,9 +141,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.levelTitle}
               </span>
             </div>
-            {viewMode === 'first_person' && (
+            {viewMode !== 'standard' && (
               <span className="text-[10px] sm:text-[11px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded shrink-0">
-                1ª P
+                {viewMode === 'first_person' ? '1ª P' : 'Alto'}
               </span>
             )}
           </div>
@@ -234,16 +234,24 @@ export const GameHud: React.FC<GameHudProps> = ({
               onToggleViewMode();
             }}
             aria-label={
-              viewMode === 'first_person'
-                ? 'Passa a visuale Terza Persona [-]'
-                : 'Passa a visuale Prima Persona [-]'
+              viewMode === 'standard'
+                ? 'Passa a visuale Prima Persona [-]'
+                : viewMode === 'first_person'
+                  ? "Passa a visuale Dall'Alto [-]"
+                  : 'Passa a visuale Terza Persona [-]'
             }
-            title="Cambia visuale: 3ª Persona / 1ª Persona (-)"
+            title="Cambia visuale: 3ª Persona → 1ª Persona → Dall'Alto (-)"
             className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer font-semibold text-[11px] sm:text-xs whitespace-nowrap"
             style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
           >
             <Eye className="w-4 h-4 text-orange-600" />
-            <span>{viewMode === 'first_person' ? '1ª Persona' : '3ª Persona'}</span>
+            <span>
+              {viewMode === 'first_person'
+                ? '1ª Persona'
+                : viewMode === 'top_down'
+                  ? "Dall'Alto"
+                  : '3ª Persona'}
+            </span>
           </button>
 
           <button
@@ -418,8 +426,10 @@ export const GameHud: React.FC<GameHudProps> = ({
           {isTouchMode
             ? 'Premi e sposta sullo schermo per muovere · 2° dito o ⟲/⟳ Ruota Vista · Tocca o Scatta per distruggere'
             : viewMode === 'first_person'
-              ? 'W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota Vista · Q / E Muovi di Lato · , / . Zoom · - 3ª Persona · Spazio / Click Attacca · G Mappa · Esc Pausa'
-              : 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Prima Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'}
+              ? "W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota Vista · Q / E Muovi di Lato · , / . Zoom · - Dall'Alto · Spazio / Click Attacca · G Mappa · Esc Pausa"
+              : viewMode === 'top_down'
+                ? 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - 3ª Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'
+                : 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Cambia Vista · Spazio / Click Scatta · G Mappa · Esc Pausa'}
         </div>
         <CreditFooter className="pointer-events-auto justify-center px-2.5 py-0.5 rounded-md border border-slate-900/10 bg-[#fffcf7]/85 shadow-sm" />
       </div>

@@ -654,7 +654,36 @@ export function stepCameraZoom(currentScale: number, delta: number): number {
 }
 
 export function toggleCameraViewMode(current: CameraViewMode): CameraViewMode {
-  return current === 'standard' ? 'first_person' : 'standard';
+  if (current === 'standard') return 'first_person';
+  if (current === 'first_person') return 'top_down';
+  return 'standard';
+}
+
+export function computeTopDownCameraTransform(
+  playerX: number,
+  playerZ: number,
+  characterScale: number,
+  cameraYaw: number,
+  cameraZoom: number,
+): {
+  camX: number;
+  camY: number;
+  camZ: number;
+  lookX: number;
+  lookY: number;
+  lookZ: number;
+} {
+  const camHeight = (21.5 + (characterScale - 1) * 4.5) * cameraZoom;
+  const camDist = (2.9 + (characterScale - 1) * 0.6) * cameraZoom;
+  const orbit = computeCameraOrbitOffset(cameraYaw, camDist);
+  return {
+    camX: playerX + orbit.offsetX,
+    camY: camHeight,
+    camZ: playerZ + orbit.offsetZ,
+    lookX: playerX,
+    lookY: 0.4 * characterScale,
+    lookZ: playerZ,
+  };
 }
 
 export function computeFirstPersonCameraTransform(
