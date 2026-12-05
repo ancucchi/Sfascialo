@@ -5,6 +5,7 @@ import { CreditFooter } from './CreditFooter';
 interface TitleScreenProps {
   hasSave: boolean;
   savedSnapshot: GameHudSnapshot | null;
+  videoModeLabel: string;
   onContinue: () => void;
   onNewGame: () => void;
 }
@@ -12,6 +13,7 @@ interface TitleScreenProps {
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasSave,
   savedSnapshot,
+  videoModeLabel,
   onContinue,
   onNewGame,
 }) => {
@@ -38,6 +40,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           'linear-gradient(100deg, rgba(248, 245, 240, 0.94) 0%, rgba(248, 245, 240, 0.78) 28%, rgba(248, 245, 240, 0.12) 48%, rgba(248, 245, 240, 0) 64%)',
       }}
     >
+      <div
+        data-testid="video-mode-label"
+        className="fixed top-2.5 left-3.5 text-[11px] font-medium text-slate-600/90 pointer-events-none"
+      >
+        Video: <span className="font-semibold text-slate-800">{videoModeLabel}</span>
+      </div>
       <div className="max-w-lg my-auto pointer-events-auto">
         {/* Custom inline SVG Title Lockup */}
         <div className="mb-5">

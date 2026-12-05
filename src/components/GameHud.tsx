@@ -9,14 +9,22 @@ import {
   Map as MapIcon,
   Layers,
   Hammer,
+  Eye,
+  RotateCcw,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { CameraViewMode, GameHudSnapshot } from '../game/types';
-import type { FloatingCue } from '../three/SmashWorld';
+import type { FloatingCue, TouchStickOverlay } from '../three/SmashWorld';
 import { CreditFooter } from './CreditFooter';
 
 interface GameHudProps {
   hud: GameHudSnapshot;
   viewMode: CameraViewMode;
+  videoModeLabel: string;
+  isTouchMode: boolean;
+  touchStick: TouchStickOverlay | null;
   musicMuted: boolean;
   sfxMuted: boolean;
   floatingCues: FloatingCue[];
@@ -24,6 +32,9 @@ interface GameHudProps {
   saveIndicator: boolean;
   onToggleMusic: () => void;
   onToggleSfx: () => void;
+  onToggleViewMode: () => void;
+  onAdjustZoom: (delta: number) => void;
+  onMobileYawHold: (dir: -1 | 0 | 1) => void;
   onOpenMap: () => void;
   onOpenStats: () => void;
   onPause: () => void;
@@ -33,6 +44,9 @@ interface GameHudProps {
 export const GameHud: React.FC<GameHudProps> = ({
   hud,
   viewMode,
+  videoModeLabel,
+  isTouchMode,
+  touchStick,
   musicMuted,
   sfxMuted,
   floatingCues,
@@ -40,6 +54,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   saveIndicator,
   onToggleMusic,
   onToggleSfx,
+  onToggleViewMode,
+  onAdjustZoom,
+  onMobileYawHold,
   onOpenMap,
   onOpenStats,
   onPause,
@@ -71,6 +88,20 @@ export const GameHud: React.FC<GameHudProps> = ({
         />
       )}
 
+      {/* Floating Press-and-Drag ("Premi e Sposta") Touch Pad Indicator */}
+      {isTouchMode && touchStick?.active && (
+        <div aria-hidden="true" className="fixed inset-0 pointer-events-none z-10">
+          <div
+            className="fixed -translate-x-1/2 -translate-y-1/2 w-28 h-28 rounded-full border-2 border-orange-500/75 bg-white/25 backdrop-blur-[1px] shadow-md"
+            style={{ left: `${touchStick.originX}px`, top: `${touchStick.originY}px` }}
+          />
+          <div
+            className="fixed -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-orange-500/90 border-2 border-white shadow-lg"
+            style={{ left: `${touchStick.knobX}px`, top: `${touchStick.knobY}px` }}
+          />
+        </div>
+      )}
+
       {/* Floating projected 3D cues (+XP / Locked Tier) */}
       {floatingCues.map((cue) => (
         <div
@@ -92,51 +123,51 @@ export const GameHud: React.FC<GameHudProps> = ({
       ))}
 
       {/* Top Row */}
-      <div className="flex items-start justify-between p-4 md:p-5 gap-4">
+      <div className="flex items-start justify-between p-2.5 sm:p-4 md:p-5 gap-2 sm:gap-4">
         {/* Top-Left Power & Current Room Cluster */}
         <div
-          className="pointer-events-auto rounded-xl px-4 py-3 shadow-sm border border-slate-900/10 min-w-[245px] max-w-[330px]"
+          className="pointer-events-auto rounded-xl px-3 py-2 sm:px-4 sm:py-3 shadow-sm border border-slate-900/10 min-w-0 flex-1 max-w-[196px] sm:flex-none sm:min-w-[245px] sm:max-w-[330px]"
           style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
         >
-          <div className="flex items-baseline justify-between gap-3">
-            <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-1.5 sm:gap-2 min-w-0">
               <span
-                className="font-display font-extrabold text-xl text-slate-900 font-mono-num"
+                className="font-display font-extrabold text-lg sm:text-xl text-slate-900 font-mono-num shrink-0"
                 data-testid="hud-level"
               >
                 Lv. {hud.powerLevel}
               </span>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 truncate">
                 {hud.levelTitle}
               </span>
             </div>
             {viewMode === 'first_person' && (
-              <span className="text-[11px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded">
-                1ª Persona
+              <span className="text-[10px] sm:text-[11px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded shrink-0">
+                1ª P
               </span>
             )}
           </div>
 
-          <div className="mt-2 h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+          <div className="mt-1.5 sm:mt-2 h-2 w-full rounded-full bg-slate-200 overflow-hidden">
             <div
               className={`h-full transition-all duration-200 ${barColor}`}
               style={{ width: `${Math.round(hud.levelProgress * 100)}%` }}
             />
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between text-xs text-slate-600 font-medium gap-2">
-            <span className="truncate max-w-[180px]" data-testid="hud-zone">
+          <div className="mt-1.5 flex items-center justify-between text-[11px] sm:text-xs text-slate-600 font-medium gap-1.5">
+            <span className="truncate" data-testid="hud-zone">
               {hud.currentRoomName}
             </span>
-            <span className="font-mono-num whitespace-nowrap">
+            <span className="font-mono-num whitespace-nowrap shrink-0">
               {hud.xpToNext !== null
-                ? `${hud.xpToNext} XP al Lv. ${hud.powerLevel + 1}`
+                ? `${hud.xpToNext} XP`
                 : 'Infinito'}
             </span>
           </div>
 
           <div
-            className="mt-2 pt-2 border-t border-slate-900/10 flex items-center justify-between gap-2 text-xs"
+            className="mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-slate-900/10 flex items-center justify-between gap-1.5 text-[11px] sm:text-xs"
             data-testid="hud-weapon"
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -150,14 +181,21 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.weaponName}
               </span>
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
+            <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
               Arma Lv.{Math.min(12, hud.powerLevel)}
             </span>
+          </div>
+
+          <div
+            data-testid="video-mode-label"
+            className="mt-1 pt-1 border-t border-slate-900/5 text-[10px] font-medium text-slate-500 truncate"
+          >
+            Video: <span className="font-semibold text-slate-700">{videoModeLabel}</span>
           </div>
         </div>
 
         {/* Top-Right Utility Controls & Clickable Destroyed Counter Badge */}
-        <div className="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 max-w-[164px] sm:max-w-none pointer-events-auto shrink-0">
           {saveIndicator && (
             <span
               className="text-xs font-semibold text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-900/10"
@@ -177,14 +215,35 @@ export const GameHud: React.FC<GameHudProps> = ({
             }}
             aria-label={`Totale elementi distrutti: ${hud.destroyedCount}. Apri riepilogo dettagliato`}
             title="Apri dettaglio elementi distrutti per livello e tipologia"
-            className="h-10 px-3.5 rounded-xl flex items-center gap-2 border border-orange-300/80 text-slate-900 hover:bg-white transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl flex items-center gap-1.5 sm:gap-2 border border-orange-300/80 text-slate-900 hover:bg-white transition-colors shadow-sm cursor-pointer whitespace-nowrap"
             style={{ backgroundColor: 'rgba(255, 250, 242, 0.96)' }}
           >
             <Layers className="w-4 h-4 text-orange-600 shrink-0" />
             <span className="font-display font-extrabold text-sm text-orange-700 font-mono-num">
               {hud.destroyedCount}
             </span>
-            <span className="text-xs font-semibold text-slate-700">distrutti</span>
+            <span className="text-[11px] sm:text-xs font-semibold text-slate-700">distrutti</span>
+          </button>
+
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="view-toggle-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleViewMode();
+            }}
+            aria-label={
+              viewMode === 'first_person'
+                ? 'Passa a visuale Terza Persona [-]'
+                : 'Passa a visuale Prima Persona [-]'
+            }
+            title="Cambia visuale: 3ª Persona / 1ª Persona (-)"
+            className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer font-semibold text-[11px] sm:text-xs whitespace-nowrap"
+            style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
+          >
+            <Eye className="w-4 h-4 text-orange-600" />
+            <span>{viewMode === 'first_person' ? '1ª Persona' : '3ª Persona'}</span>
           </button>
 
           <button
@@ -196,7 +255,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             }}
             aria-label="Mappa [G]"
             title="Mappa zone esplorate (G)"
-            className="h-10 px-3.5 rounded-xl flex items-center gap-2 border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer font-semibold text-xs whitespace-nowrap"
+            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl flex items-center gap-1.5 sm:gap-2 border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer font-semibold text-[11px] sm:text-xs whitespace-nowrap"
             style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
           >
             <MapIcon className="w-4 h-4 text-orange-600" />
@@ -212,7 +271,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             }}
             aria-label={musicMuted ? 'Attiva musica [M]' : 'Disattiva musica [M]'}
             title={musicMuted ? 'Attiva musica (M)' : 'Disattiva musica (M)'}
-            className="w-10 h-10 rounded-xl flex items-center justify-center border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer"
             style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
           >
             <Music className={`w-4 h-4 ${musicMuted ? 'opacity-35' : 'text-orange-600'}`} />
@@ -227,7 +286,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             }}
             aria-label={sfxMuted ? 'Attiva effetti sonori' : 'Disattiva effetti sonori'}
             title={sfxMuted ? 'Attiva effetti sonori' : 'Disattiva effetti sonori'}
-            className="w-10 h-10 rounded-xl flex items-center justify-center border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer"
             style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
           >
             {sfxMuted ? (
@@ -246,7 +305,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             }}
             aria-label="Pausa [Esc]"
             title="Pausa (Esc / P)"
-            className="w-10 h-10 rounded-xl flex items-center justify-center border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border border-slate-900/10 text-slate-800 hover:bg-white transition-colors shadow-sm cursor-pointer"
             style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
           >
             <Pause className="w-4 h-4" />
@@ -270,21 +329,76 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Bottom Compact Exploration Counter & Controls Hint */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 w-full max-w-4xl px-4 pointer-events-none">
-        <div className="flex items-center gap-3 pointer-events-auto md:hidden">
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onDashClick();
-            }}
-            className="px-5 py-2.5 rounded-xl bg-orange-600 text-white font-display font-bold text-sm shadow-md active:scale-95"
+      {/* Bottom Compact Exploration Counter, Mobile Touch Cluster & Controls Hint */}
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 w-full max-w-4xl px-3 pointer-events-none">
+        {isTouchMode && (
+          <div
+            data-testid="mobile-touch-controls"
+            className="flex items-center justify-between w-full gap-2 pointer-events-auto mb-1"
           >
-            Scatta &amp; Distruggi
-          </button>
-        </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Ruota visuale a sinistra"
+                onPointerDown={() => onMobileYawHold(1)}
+                onPointerUp={() => onMobileYawHold(0)}
+                onPointerLeave={() => onMobileYawHold(0)}
+                onPointerCancel={() => onMobileYawHold(0)}
+                className="w-11 h-11 rounded-xl flex items-center justify-center border border-slate-900/15 text-slate-800 shadow-sm active:scale-95"
+                style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Ruota visuale a destra"
+                onPointerDown={() => onMobileYawHold(-1)}
+                onPointerUp={() => onMobileYawHold(0)}
+                onPointerLeave={() => onMobileYawHold(0)}
+                onPointerCancel={() => onMobileYawHold(0)}
+                className="w-11 h-11 rounded-xl flex items-center justify-center border border-slate-900/15 text-slate-800 shadow-sm active:scale-95"
+                style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
+              >
+                <RotateCw className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Avvicina zoom"
+                onClick={() => onAdjustZoom(-0.22)}
+                className="w-11 h-11 rounded-xl flex items-center justify-center border border-slate-900/15 text-slate-800 shadow-sm active:scale-95"
+                style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Allontana zoom"
+                onClick={() => onAdjustZoom(0.22)}
+                className="w-11 h-11 rounded-xl flex items-center justify-center border border-slate-900/15 text-slate-800 shadow-sm active:scale-95"
+                style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="mobile-attack-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onDashClick();
+              }}
+              className="px-5 py-3 rounded-xl bg-orange-600 text-white font-display font-bold text-sm shadow-md active:scale-95 whitespace-nowrap"
+            >
+              Scatta &amp; Distruggi
+            </button>
+          </div>
+        )}
 
         <div
           className="hidden sm:flex items-center gap-2 px-4 py-1.5 rounded-xl border border-slate-900/10 text-xs text-slate-700 shadow-sm font-mono-num"
@@ -301,9 +415,11 @@ export const GameHud: React.FC<GameHudProps> = ({
           style={{ backgroundColor: 'rgba(255, 252, 247, 0.86)' }}
           data-testid="controls-legend"
         >
-          {viewMode === 'first_person'
-            ? 'W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota Vista · Q / E Muovi di Lato · , / . Zoom · - 3ª Persona · Spazio / Click Attacca · G Mappa · Esc Pausa'
-            : 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Prima Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'}
+          {isTouchMode
+            ? 'Premi e sposta sullo schermo per muovere · 2° dito o ⟲/⟳ Ruota Vista · Tocca o Scatta per distruggere'
+            : viewMode === 'first_person'
+              ? 'W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota Vista · Q / E Muovi di Lato · , / . Zoom · - 3ª Persona · Spazio / Click Attacca · G Mappa · Esc Pausa'
+              : 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Prima Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'}
         </div>
         <CreditFooter className="pointer-events-auto justify-center px-2.5 py-0.5 rounded-md border border-slate-900/10 bg-[#fffcf7]/85 shadow-sm" />
       </div>

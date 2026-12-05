@@ -14,7 +14,10 @@ import {
   computeContextualControls,
   computeFirstPersonCameraTransform,
   computeResponsiveMapViewBox,
+  computeTouchDragControls,
   createInitialSaveState,
+  detectTouchMobileEnvironment,
+  formatVideoModeLabel,
   getLevelFromXp,
   getLevelInfo,
   getWeaponForLevel,
@@ -175,7 +178,7 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
   assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
-  assert.equal(APP_VERSION, '1.5');
+  assert.equal(APP_VERSION, '1.9');
   assert.match(APP_RELEASE_DATE, /^\d{2} [a-z]+ \d{4}$/);
   assert.equal(APP_AUTHOR_CREDIT, 'Made by Ancucchi');
 });
@@ -333,4 +336,51 @@ test('every power level unlocks a unique escalating weapon and first-person rema
   assert.equal(hud1.weaponId, 'hammer');
   assert.equal(hud1.weaponName, 'Martello da Carpentiere');
 });
+
+test('mobile detection and press-and-drag navigation controls work in 3rd and 1st person', () => {
+  assert.equal(
+    detectTouchMobileEnvironment({
+      hasCoarsePointer: false,
+      maxTouchPoints: 0,
+      innerWidth: 1440,
+      innerHeight: 900,
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    }),
+    false,
+  );
+  assert.equal(
+    detectTouchMobileEnvironment({
+      hasCoarsePointer: true,
+      maxTouchPoints: 5,
+      innerWidth: 390,
+      innerHeight: 844,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)',
+    }),
+    true,
+  );
+
+  // Deadzone ignores micro taps
+  const tap = computeTouchDragControls(2, -3, 'standard');
+  assert.equal(tap.magnitude, 0);
+  assert.equal(tap.inputForward, 0);
+
+  // Standard 3rd person: dragging up-right yields forward + right movement
+  const stdDrag = computeTouchDragControls(30, -40, 'standard');
+  assert.ok(stdDrag.inputForward > 0.5);
+  assert.ok(stdDrag.inputRight > 0.3);
+  assert.equal(stdDrag.yawTurn, 0);
+
+  // First person: dragging right rotates yaw right (-1), dragging up walks forward
+  const fpDragRight = computeTouchDragControls(50, 0, 'first_person');
+  assert.ok(fpDragRight.yawTurn < -0.5);
+  assert.equal(fpDragRight.inputRight, 0);
+  const fpDragUp = computeTouchDragControls(0, -50, 'first_person');
+  assert.ok(fpDragUp.inputForward > 0.8);
+
+  assert.equal(formatVideoModeLabel({ hasWebGL: true, isWebGL2: true, isSoftwareGl: false }), 'WebGL 2');
+  assert.equal(formatVideoModeLabel({ hasWebGL: true, isWebGL2: false, isSoftwareGl: false }), 'WebGL');
+  assert.equal(formatVideoModeLabel({ hasWebGL: true, isWebGL2: true, isSoftwareGl: true }), 'WebGL 2 (Software)');
+  assert.equal(formatVideoModeLabel({ hasWebGL: false }), 'Software 3D (Canvas 2D)');
+});
+
 

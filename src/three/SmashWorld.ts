@@ -8,6 +8,9 @@ import {
   computeCameraRelativeMove,
   computeContextualControls,
   computeFirstPersonCameraTransform,
+  computeTouchDragControls,
+  detectTouchMobileEnvironment,
+  formatVideoModeLabel,
   getLevelInfo,
   getWeaponForLevel,
   propToAABB,
@@ -54,6 +57,7 @@ import {
   type PlayerRig,
   type WeaponRig,
 } from './propModels';
+import { renderSoftware3DFrame } from './software3dRenderer';
 
 export type GameMode = 'title' | 'playing' | 'paused';
 
@@ -63,6 +67,14 @@ export interface FloatingCue {
   y: number;
   text: string;
   kind: 'xp' | 'locked' | 'level' | 'zone';
+}
+
+export interface TouchStickOverlay {
+  active: boolean;
+  originX: number;
+  originY: number;
+  knobX: number;
+  knobY: number;
 }
 
 export interface WorldCallbacks {
@@ -78,6 +90,8 @@ export interface WorldCallbacks {
     subtitle: string;
   }) => void;
   onCameraChange?: (viewMode: CameraViewMode, zoom: number) => void;
+  onTouchStickChange?: (stick: TouchStickOverlay | null) => void;
+  onTouchModeChange?: (isTouch: boolean) => void;
 }
 
 interface PropRuntime {
@@ -146,6 +160,7 @@ interface DebrisSlot {
   vry: number;
   vrz: number;
   scale: number;
+  colorHex: string;
 }
 
 interface ShockwaveSlot {
@@ -186,13 +201,17 @@ export class SmashWorld {
   private audio: CozyAudioEngine;
   private callbacks: WorldCallbacks;
 
-  private renderer!: THREE.WebGLRenderer;
+  private renderer: THREE.WebGLRenderer | null = null;
+  private domElement!: HTMLCanvasElement;
+  private ctx2d: CanvasRenderingContext2D | null = null;
+  private isFallback2d = false;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private keyLight!: THREE.DirectionalLight;
   private groundMesh!: THREE.Mesh;
   private worldContainer!: THREE.Group;
   private isSoftwareGl = false;
+  private videoModeLabel = 'WebGL';
 
   private playerRig!: PlayerRig;
   private playerShadow!: THREE.Mesh;
@@ -218,7 +237,7 @@ export class SmashWorld {
   private floorMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
   private maxAniso = 1;
 
-  private debrisMesh!: THREE.InstancedMesh;
+  private debrisMesh: THREE.InstancedMesh | null = null;
   private debrisPool: DebrisSlot[] = [];
   private debrisCursor = 0;
   private readonly MAX_DEBRIS = 300;
@@ -253,6 +272,25 @@ export class SmashWorld {
     startYaw: 0,
     startPitch: -0.05,
   };
+  private isTouchMode = false;
+  private touchMove = {
+    active: false,
+    pointerId: -1,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0,
+    movedMax: 0,
+  };
+  private touchLook = {
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    startYaw: 0,
+    startPitch: -0.05,
+  };
+  private mobileYawHold = 0;
   private raycaster = new THREE.Raycaster();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private ndcVec = new THREE.Vector2();
@@ -275,6 +313,13 @@ export class SmashWorld {
     this.saveState = structuredClone(initialState);
     this.audio = audio;
     this.callbacks = callbacks;
+    this.isTouchMode = detectTouchMobileEnvironment({
+      hasCoarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)')?.matches),
+      maxTouchPoints: navigator.maxTouchPoints ?? 0,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      userAgent: navigator.userAgent ?? '',
+    });
 
     this.initRendererAndScene();
     this.buildPlayer();
@@ -283,7 +328,7 @@ export class SmashWorld {
     this.rebuildWorldFromSeed(this.saveState);
     this.bindEvents();
 
-    if (!this.isSoftwareGl) {
+    if (this.renderer && !this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
 
@@ -291,53 +336,175 @@ export class SmashWorld {
     this.startLoop();
   }
 
-  private detectSoftwareGl(): boolean {
-    try {
-      const probe = document.createElement('canvas');
-      const gl = probe.getContext('webgl2');
-      if (!gl) return true;
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const gpu = String(gl.getParameter(param));
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    } catch {
-      return true;
+  private createStyledCanvas(): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.touchAction = 'none';
+    canvas.tabIndex = 0;
+    return canvas;
+  }
+
+  private tryCreateWebGLRenderer(): {
+    renderer: THREE.WebGLRenderer;
+    isSoftware: boolean;
+    isWebGL2: boolean;
+    canvas: HTMLCanvasElement;
+  } | null {
+    const attempts: Array<{
+      kind: 'webgl2' | 'webgl' | 'experimental-webgl';
+      attrs: WebGLContextAttributes;
+    }> = [
+      {
+        kind: 'webgl2',
+        attrs: {
+          alpha: false,
+          antialias: true,
+          depth: true,
+          stencil: true,
+          powerPreference: 'high-performance',
+          failIfMajorPerformanceCaveat: false,
+        },
+      },
+      {
+        kind: 'webgl2',
+        attrs: {
+          alpha: false,
+          antialias: false,
+          depth: true,
+          stencil: false,
+          powerPreference: 'default',
+          failIfMajorPerformanceCaveat: false,
+        },
+      },
+      {
+        kind: 'webgl',
+        attrs: {
+          alpha: false,
+          antialias: false,
+          depth: true,
+          stencil: false,
+          powerPreference: 'default',
+          failIfMajorPerformanceCaveat: false,
+        },
+      },
+      {
+        kind: 'experimental-webgl',
+        attrs: {
+          alpha: false,
+          antialias: false,
+          depth: true,
+          stencil: false,
+          powerPreference: 'default',
+          failIfMajorPerformanceCaveat: false,
+        },
+      },
+    ];
+
+    for (const attempt of attempts) {
+      // Fresh canvas per attempt so a partial/failed context never poisons subsequent attempts or 2D fallback
+      const candidateCanvas = this.createStyledCanvas();
+      let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
+      try {
+        gl = candidateCanvas.getContext(attempt.kind, attempt.attrs) as
+          | WebGLRenderingContext
+          | WebGL2RenderingContext
+          | null;
+      } catch {
+        gl = null;
+      }
+      if (!gl) continue;
+
+      let isSoftware = attempt.kind === 'webgl';
+      try {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
+        if (/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu)) {
+          isSoftware = true;
+        }
+      } catch {
+        // Ignore debug extension errors
+      }
+
+      try {
+        const renderer = new THREE.WebGLRenderer({
+          canvas: candidateCanvas,
+          context: gl,
+          antialias: !isSoftware && Boolean(attempt.attrs.antialias),
+          powerPreference: 'default',
+        });
+        return {
+          renderer,
+          isSoftware,
+          isWebGL2: attempt.kind === 'webgl2',
+          canvas: candidateCanvas,
+        };
+      } catch {
+        // Continue to next fallback attempt with a fresh canvas
+      }
     }
+
+    return null;
   }
 
   private initRendererAndScene(): void {
-    this.isSoftwareGl = this.detectSoftwareGl();
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.94;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.tabIndex = 0;
-    this.container.appendChild(this.renderer.domElement);
+    const webgl = this.tryCreateWebGLRenderer();
+    if (webgl) {
+      this.domElement = webgl.canvas;
+      this.container.appendChild(this.domElement);
+      this.renderer = webgl.renderer;
+      this.isSoftwareGl = webgl.isSoftware;
+      this.isFallback2d = false;
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 0.94;
+      this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      this.renderer.setSize(width, height);
+      this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+      this.domElement.dataset.renderer = 'webgl';
+      this.videoModeLabel = formatVideoModeLabel({
+        hasWebGL: true,
+        isWebGL2: webgl.isWebGL2,
+        isSoftwareGl: webgl.isSoftware,
+      });
+      this.domElement.dataset.videoMode = this.videoModeLabel;
+    } else {
+      const canvas = this.createStyledCanvas();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      this.domElement = canvas;
+      this.container.appendChild(this.domElement);
+      this.renderer = null;
+      this.isSoftwareGl = false;
+      this.isFallback2d = true;
+      this.ctx2d = canvas.getContext('2d');
+      this.domElement.dataset.renderer = 'canvas2d';
+      this.videoModeLabel = formatVideoModeLabel({ hasWebGL: false });
+      this.domElement.dataset.videoMode = this.videoModeLabel;
+    }
 
     this.scene = new THREE.Scene();
     const skyColor = new THREE.Color('#c7e4f6');
     this.scene.background = skyColor;
     this.scene.fog = new THREE.Fog('#c7e4f6', 64, 155);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    if (this.renderer) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+      } catch {
+        // Safe fallback if PMREM isn't supported on limited WebGL drivers
+      }
+    }
 
     this.camera = new THREE.PerspectiveCamera(48, width / height, 0.08, 190);
     this.camera.position.set(8, 16, 18);
@@ -429,15 +596,17 @@ export class SmashWorld {
     for (const w of cell.walls) {
       const segGroup = new THREE.Group();
       const mat = getStdMat(w.isHedge ? '#4f854f' : w.color, w.isHedge ? 0.85 : 0.72, 0.02);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), mat);
-      mesh.position.set(w.x, w.h / 2, w.z);
+      const baseH = w.isHedge ? 0 : Math.min(0.14, w.h * 0.2);
+      const wallH = Math.max(0.1, w.h - baseH);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, wallH, w.d), mat);
+      mesh.position.set(w.x, baseH + wallH / 2, w.z);
       mesh.castShadow = !this.isSoftwareGl;
       mesh.receiveShadow = true;
       segGroup.add(mesh);
 
       if (!w.isHedge) {
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.02, 0.14, w.d + 0.02), trimMat);
-        trim.position.set(w.x, 0.07, w.z);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.02, baseH, w.d + 0.02), trimMat);
+        trim.position.set(w.x, baseH / 2, w.z);
         segGroup.add(trim);
       }
 
@@ -776,7 +945,7 @@ export class SmashWorld {
     this.fpWeaponRig.root.scale.setScalar(fpScale);
     this.fpWeaponRig.root.rotation.set(0.18, -Math.PI * 0.82, 0.18);
     this.fpWeaponRoot.add(this.fpWeaponRig.root);
-    this.renderer.domElement.dataset.weapon = next.id;
+    this.domElement.dataset.weapon = next.id;
   }
 
   private emitChaosImpact(
@@ -856,16 +1025,19 @@ export class SmashWorld {
   }
 
   private buildDebrisPool(): void {
-    const geo = new THREE.BoxGeometry(0.18, 0.14, 0.16);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.45,
-      metalness: 0.1,
-    });
-    this.debrisMesh = new THREE.InstancedMesh(geo, mat, this.MAX_DEBRIS);
-    this.debrisMesh.frustumCulled = false;
-    this.debrisMesh.castShadow = !this.isSoftwareGl;
-    this.debrisMesh.receiveShadow = true;
+    const hasGl = this.renderer !== null;
+    if (hasGl) {
+      const geo = new THREE.BoxGeometry(0.18, 0.14, 0.16);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.45,
+        metalness: 0.1,
+      });
+      this.debrisMesh = new THREE.InstancedMesh(geo, mat, this.MAX_DEBRIS);
+      this.debrisMesh.frustumCulled = false;
+      this.debrisMesh.castShadow = !this.isSoftwareGl;
+      this.debrisMesh.receiveShadow = true;
+    }
 
     _scale.set(0, 0, 0);
     _mat4.makeScale(0, 0, 0);
@@ -888,13 +1060,18 @@ export class SmashWorld {
         vry: 0,
         vrz: 0,
         scale: 1,
+        colorHex: '#ffffff',
       });
-      this.debrisMesh.setMatrixAt(i, _mat4);
-      this.debrisMesh.setColorAt(i, _color);
+      if (this.debrisMesh) {
+        this.debrisMesh.setMatrixAt(i, _mat4);
+        this.debrisMesh.setColorAt(i, _color);
+      }
     }
-    this.debrisMesh.instanceMatrix.needsUpdate = true;
-    if (this.debrisMesh.instanceColor) this.debrisMesh.instanceColor.needsUpdate = true;
-    this.scene.add(this.debrisMesh);
+    if (this.debrisMesh) {
+      this.debrisMesh.instanceMatrix.needsUpdate = true;
+      if (this.debrisMesh.instanceColor) this.debrisMesh.instanceColor.needsUpdate = true;
+      this.scene.add(this.debrisMesh);
+    }
   }
 
   private spawnDebrisBurst(prop: PropDefinition, impactDirX: number, impactDirZ: number): void {
@@ -953,10 +1130,14 @@ export class SmashWorld {
       slot.scale = 0.65 + Math.random() * 0.85 + (tier >= 4 ? 0.3 : 0);
 
       const useAccent = i % 3 === 0 && accentHex;
-      _color.set(useAccent ? accentHex! : colorHex);
-      this.debrisMesh.setColorAt(idx, _color);
+      const chosenHex = useAccent ? accentHex! : colorHex;
+      slot.colorHex = chosenHex;
+      if (this.debrisMesh) {
+        _color.set(chosenHex);
+        this.debrisMesh.setColorAt(idx, _color);
+      }
     }
-    if (this.debrisMesh.instanceColor) {
+    if (this.debrisMesh?.instanceColor) {
       this.debrisMesh.instanceColor.needsUpdate = true;
     }
   }
@@ -1031,33 +1212,121 @@ export class SmashWorld {
       this.keys.delete(e.code);
     };
 
+    const clearTouchMove = () => {
+      this.touchMove.active = false;
+      this.touchMove.pointerId = -1;
+      this.touchMove.dx = 0;
+      this.touchMove.dy = 0;
+      this.touchMove.movedMax = 0;
+      this.callbacks.onTouchStickChange?.(null);
+    };
+
     const handleClearKeys = () => {
       this.keys.clear();
       this.dragLook.active = false;
+      this.touchLook.active = false;
+      this.touchLook.pointerId = -1;
+      this.mobileYawHold = 0;
+      clearTouchMove();
+    };
+
+    const MAX_STICK_RADIUS = 52;
+
+    const emitStickOverlay = () => {
+      if (!this.touchMove.active) {
+        this.callbacks.onTouchStickChange?.(null);
+        return;
+      }
+      const dist = Math.hypot(this.touchMove.dx, this.touchMove.dy);
+      const clamped = Math.min(dist, MAX_STICK_RADIUS);
+      const scale = dist > 0 ? clamped / dist : 0;
+      this.callbacks.onTouchStickChange?.({
+        active: true,
+        originX: this.touchMove.originX,
+        originY: this.touchMove.originY,
+        knobX: this.touchMove.originX + this.touchMove.dx * scale,
+        knobY: this.touchMove.originY + this.touchMove.dy * scale,
+      });
     };
 
     const handleCanvasPointerDown = (e: PointerEvent) => {
       if (this.mode !== 'playing') return;
-      if (e.button !== 0) return;
+      if (e.pointerType !== 'touch' && e.button !== 0) return;
       this.audio.initOnGesture();
-      this.renderer.domElement.focus();
-      this.dragLook = {
-        active: true,
-        moved: 0,
-        startX: e.clientX,
-        startY: e.clientY,
-        startYaw: this.targetCameraYaw,
-        startPitch: this.targetCameraPitch,
-      };
+      this.domElement.focus();
+
+      if (e.pointerType === 'touch' && !this.isTouchMode) {
+        this.setTouchMode(true);
+      }
+
+      const useTouchDrag = this.isTouchMode || e.pointerType === 'touch';
+      if (useTouchDrag) {
+        if (!this.touchMove.active) {
+          this.touchMove = {
+            active: true,
+            pointerId: e.pointerId,
+            originX: e.clientX,
+            originY: e.clientY,
+            dx: 0,
+            dy: 0,
+            movedMax: 0,
+          };
+          emitStickOverlay();
+        } else if (!this.touchLook.active) {
+          this.touchLook = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startYaw: this.targetCameraYaw,
+            startPitch: this.targetCameraPitch,
+          };
+        }
+      } else {
+        this.dragLook = {
+          active: true,
+          moved: 0,
+          startX: e.clientX,
+          startY: e.clientY,
+          startYaw: this.targetCameraYaw,
+          startPitch: this.targetCameraPitch,
+        };
+      }
+
       try {
-        this.renderer.domElement.setPointerCapture(e.pointerId);
+        this.domElement.setPointerCapture(e.pointerId);
       } catch {
         // Safe fallback if pointer capture is unavailable
       }
     };
 
     const handleCanvasPointerMove = (e: PointerEvent) => {
-      if (!this.dragLook.active || this.mode !== 'playing') return;
+      if (this.mode !== 'playing') return;
+
+      if (this.touchMove.active && e.pointerId === this.touchMove.pointerId) {
+        const dx = e.clientX - this.touchMove.originX;
+        const dy = e.clientY - this.touchMove.originY;
+        this.touchMove.dx = dx;
+        this.touchMove.dy = dy;
+        this.touchMove.movedMax = Math.max(this.touchMove.movedMax, Math.hypot(dx, dy));
+        emitStickOverlay();
+        return;
+      }
+
+      if (this.touchLook.active && e.pointerId === this.touchLook.pointerId) {
+        const dx = e.clientX - this.touchLook.startX;
+        const dy = e.clientY - this.touchLook.startY;
+        this.targetCameraYaw = this.touchLook.startYaw - dx * 0.0058;
+        if (this.viewMode === 'first_person') {
+          this.targetCameraPitch = Math.max(
+            -0.55,
+            Math.min(0.45, this.touchLook.startPitch - dy * 0.0045),
+          );
+        }
+        return;
+      }
+
+      if (!this.dragLook.active) return;
       const dx = e.clientX - this.dragLook.startX;
       const dy = e.clientY - this.dragLook.startY;
       this.dragLook.moved = Math.max(this.dragLook.moved, Math.hypot(dx, dy));
@@ -1073,14 +1342,35 @@ export class SmashWorld {
     };
 
     const handleCanvasPointerUp = (e: PointerEvent) => {
-      if (!this.dragLook.active) return;
-      const wasClick = this.dragLook.moved < 6;
-      this.dragLook.active = false;
       try {
-        this.renderer.domElement.releasePointerCapture(e.pointerId);
+        this.domElement.releasePointerCapture(e.pointerId);
       } catch {
         // Safe ignore
       }
+
+      if (this.touchMove.active && e.pointerId === this.touchMove.pointerId) {
+        const wasTap = this.touchMove.movedMax < 10;
+        clearTouchMove();
+        if (wasTap && this.mode === 'playing') {
+          if (this.viewMode === 'first_person') {
+            this.triggerDashSmash(-Math.sin(this.cameraYaw), -Math.cos(this.cameraYaw));
+          } else {
+            const aim = this.aimAtScreenPoint(e.clientX, e.clientY);
+            this.triggerDashSmash(aim?.dirX, aim?.dirZ);
+          }
+        }
+        return;
+      }
+
+      if (this.touchLook.active && e.pointerId === this.touchLook.pointerId) {
+        this.touchLook.active = false;
+        this.touchLook.pointerId = -1;
+        return;
+      }
+
+      if (!this.dragLook.active) return;
+      const wasClick = this.dragLook.moved < 6;
+      this.dragLook.active = false;
       if (wasClick && this.mode === 'playing') {
         if (this.viewMode === 'first_person') {
           const forwardX = -Math.sin(this.cameraYaw);
@@ -1107,11 +1397,11 @@ export class SmashWorld {
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleClearKeys);
     document.addEventListener('visibilitychange', handleClearKeys);
-    this.renderer.domElement.addEventListener('pointerdown', handleCanvasPointerDown);
-    this.renderer.domElement.addEventListener('pointermove', handleCanvasPointerMove);
-    this.renderer.domElement.addEventListener('pointerup', handleCanvasPointerUp);
-    this.renderer.domElement.addEventListener('pointercancel', handleClearKeys);
-    this.renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
+    this.domElement.addEventListener('pointerdown', handleCanvasPointerDown);
+    this.domElement.addEventListener('pointermove', handleCanvasPointerMove);
+    this.domElement.addEventListener('pointerup', handleCanvasPointerUp);
+    this.domElement.addEventListener('pointercancel', handleClearKeys);
+    this.domElement.addEventListener('wheel', handleWheel, { passive: false });
 
     this.resizeObserver = new ResizeObserver(() => {
       this.handleResize();
@@ -1124,13 +1414,35 @@ export class SmashWorld {
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleClearKeys);
       document.removeEventListener('visibilitychange', handleClearKeys);
-      this.renderer.domElement.removeEventListener('pointerdown', handleCanvasPointerDown);
-      this.renderer.domElement.removeEventListener('pointermove', handleCanvasPointerMove);
-      this.renderer.domElement.removeEventListener('pointerup', handleCanvasPointerUp);
-      this.renderer.domElement.removeEventListener('pointercancel', handleClearKeys);
-      this.renderer.domElement.removeEventListener('wheel', handleWheel);
+      this.domElement.removeEventListener('pointerdown', handleCanvasPointerDown);
+      this.domElement.removeEventListener('pointermove', handleCanvasPointerMove);
+      this.domElement.removeEventListener('pointerup', handleCanvasPointerUp);
+      this.domElement.removeEventListener('pointercancel', handleClearKeys);
+      this.domElement.removeEventListener('wheel', handleWheel);
       this.resizeObserver?.disconnect();
     };
+  }
+
+  public setTouchMode(enabled: boolean): void {
+    if (this.isTouchMode === enabled) return;
+    this.isTouchMode = enabled;
+    this.callbacks.onTouchModeChange?.(enabled);
+  }
+
+  public isTouchModeActive(): boolean {
+    return this.isTouchMode;
+  }
+
+  public getVideoModeLabel(): string {
+    return this.videoModeLabel;
+  }
+
+  public setMobileYawHold(dir: -1 | 0 | 1): void {
+    this.mobileYawHold = dir;
+  }
+
+  public adjustZoom(delta: number): void {
+    this.targetCameraZoom = stepCameraZoom(this.targetCameraZoom, delta);
   }
 
   public toggleViewMode(): void {
@@ -1141,7 +1453,7 @@ export class SmashWorld {
       // Align FP look direction smoothly to current camera orientation
       this.targetCameraPitch = -0.04;
     }
-    this.renderer.domElement.dataset.view = this.viewMode;
+    this.domElement.dataset.view = this.viewMode;
     this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
   }
 
@@ -1160,21 +1472,43 @@ export class SmashWorld {
     this.canvasBounds = { left: rect.left, top: rect.top, width: w, height: h };
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    if (this.renderer) {
+      this.renderer.setSize(w, h);
+    } else {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.domElement.width = Math.max(1, Math.round(w * dpr));
+      this.domElement.height = Math.max(1, Math.round(h * dpr));
+    }
+    const detected = detectTouchMobileEnvironment({
+      hasCoarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)')?.matches),
+      maxTouchPoints: navigator.maxTouchPoints ?? 0,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      userAgent: navigator.userAgent ?? '',
+    });
+    if (detected && !this.isTouchMode) {
+      this.setTouchMode(true);
+    }
   }
 
   public setMode(nextMode: GameMode): void {
     this.mode = nextMode;
     this.keys.clear();
     this.dragLook.active = false;
+    this.touchLook.active = false;
+    this.mobileYawHold = 0;
+    this.touchMove.active = false;
+    this.touchMove.dx = 0;
+    this.touchMove.dy = 0;
+    this.callbacks.onTouchStickChange?.(null);
     this.fpWeaponRoot.visible = this.viewMode === 'first_person' && nextMode !== 'title';
     if (nextMode === 'playing') {
       this.audio.initOnGesture();
       this.audio.setPaused(false);
-      this.renderer.domElement.focus();
-      this.renderer.domElement.dataset.view = this.viewMode;
-      this.renderer.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
-      this.renderer.domElement.dataset.weapon = this.equippedWeapon.id;
+      this.domElement.focus();
+      this.domElement.dataset.view = this.viewMode;
+      this.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
+      this.domElement.dataset.weapon = this.equippedWeapon.id;
     } else if (nextMode === 'paused') {
       this.audio.setPaused(true);
     }
@@ -1287,7 +1621,7 @@ export class SmashWorld {
     clientX: number,
     clientY: number,
   ): { dirX: number; dirZ: number; rotY: number } | null {
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     this.ndcVec.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -1379,6 +1713,7 @@ export class SmashWorld {
     text: string,
     kind: FloatingCue['kind'],
   ): void {
+    this.camera.updateMatrixWorld();
     _proj.set(worldX, worldY, worldZ).project(this.camera);
     if (_proj.z < -1 || _proj.z > 1) return;
     const sx = ((_proj.x + 1) * 0.5) * this.canvasBounds.width;
@@ -1401,16 +1736,24 @@ export class SmashWorld {
       const dt = Math.min(rawDt, 0.05);
 
       this.update(dt);
-      this.renderer.render(this.scene, this.camera);
+      if (this.renderer) {
+        this.renderer.render(this.scene, this.camera);
+      } else {
+        this.render2DFallback();
+      }
 
-      if (this.isSoftwareGl) {
+      if (this.renderer && this.isSoftwareGl) {
         this.afterDraw(tick);
+      } else if (this.isFallback2d) {
+        this.frameId = window.setTimeout(tick, 48);
       } else {
         this.frameId = requestAnimationFrame(tick);
       }
     };
 
-    if (this.isSoftwareGl) {
+    if (this.renderer && this.isSoftwareGl) {
+      this.frameId = window.setTimeout(tick, 0);
+    } else if (this.isFallback2d) {
       this.frameId = window.setTimeout(tick, 0);
     } else {
       this.frameId = requestAnimationFrame(tick);
@@ -1418,8 +1761,12 @@ export class SmashWorld {
   }
 
   private afterDraw(cb: () => void): void {
-    if (this.disposed) return;
+    if (this.disposed || !this.renderer) return;
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (typeof gl.fenceSync !== 'function') {
+      this.frameId = window.setTimeout(cb, 80);
+      return;
+    }
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     const poll = () => {
@@ -1476,11 +1823,15 @@ export class SmashWorld {
     this.squashX = THREE.MathUtils.damp(this.squashX, 1, 14, dt);
     this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, dt);
 
-    // Contextual controls: in First-Person A/D/Arrows rotate view and Q/E strafe; in Standard Q/E rotate and WASD/Arrows move
+    // Contextual controls: keyboard + touch press-and-drag ("Premi e Sposta") + mobile rotate hold
     const ctrl = computeContextualControls(this.keys, this.viewMode);
+    const touchCtrl = this.touchMove.active
+      ? computeTouchDragControls(this.touchMove.dx, this.touchMove.dy, this.viewMode)
+      : { inputForward: 0, inputRight: 0, yawTurn: 0, magnitude: 0 };
+    const totalYawTurn = ctrl.yawTurn + touchCtrl.yawTurn + this.mobileYawHold;
     const yawSpeed = this.viewMode === 'first_person' ? 2.45 : 2.25;
-    if (ctrl.yawTurn !== 0) {
-      this.targetCameraYaw += ctrl.yawTurn * yawSpeed * dt;
+    if (totalYawTurn !== 0) {
+      this.targetCameraYaw += totalYawTurn * yawSpeed * dt;
     }
     if (this.keys.has('Period')) {
       this.targetCameraZoom = stepCameraZoom(this.targetCameraZoom, -0.75 * dt);
@@ -1492,18 +1843,18 @@ export class SmashWorld {
     this.cameraPitch = THREE.MathUtils.damp(this.cameraPitch, this.targetCameraPitch, 14, dt);
     const prevZoom = this.cameraZoom;
     this.cameraZoom = THREE.MathUtils.damp(this.cameraZoom, this.targetCameraZoom, 12, dt);
-    this.renderer.domElement.dataset.yaw = this.cameraYaw.toFixed(2);
-    this.renderer.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
-    this.renderer.domElement.dataset.view = this.viewMode;
-    this.renderer.domElement.dataset.weapon = this.equippedWeapon.id;
-    this.renderer.domElement.dataset.x = this.saveState.playerPos.x.toFixed(2);
-    this.renderer.domElement.dataset.z = this.saveState.playerPos.z.toFixed(2);
+    this.domElement.dataset.yaw = this.cameraYaw.toFixed(2);
+    this.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
+    this.domElement.dataset.view = this.viewMode;
+    this.domElement.dataset.weapon = this.equippedWeapon.id;
+    this.domElement.dataset.x = this.saveState.playerPos.x.toFixed(2);
+    this.domElement.dataset.z = this.saveState.playerPos.z.toFixed(2);
     if (Math.abs(prevZoom - this.cameraZoom) > 0.01) {
       this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
     }
 
-    const inputForward = ctrl.inputForward;
-    const inputRight = ctrl.inputRight;
+    const inputForward = Math.max(-1, Math.min(1, ctrl.inputForward + touchCtrl.inputForward));
+    const inputRight = Math.max(-1, Math.min(1, ctrl.inputRight + touchCtrl.inputRight));
 
     const levelInfo = getLevelInfo(this.saveState.powerLevel);
     let speed = 0;
@@ -2091,8 +2442,9 @@ export class SmashWorld {
       _v1.set(fp.lookX, fp.lookY, fp.lookZ);
       this.camera.lookAt(_v1);
     } else {
-      const camHeight = (11.4 + (levelInfo.characterScale - 1) * 2.8) * this.cameraZoom;
-      const camDist = (10.6 + (levelInfo.characterScale - 1) * 2.4) * this.cameraZoom;
+      // Lower 3rd-person chase perspective so depth, room walls, character & weapon are clearly 3D
+      const camHeight = (7.1 + (levelInfo.characterScale - 1) * 2.1) * this.cameraZoom;
+      const camDist = (11.2 + (levelInfo.characterScale - 1) * 2.5) * this.cameraZoom;
 
       const targetFov = this.dashTimer > 0 ? 52.5 : 48;
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
@@ -2110,7 +2462,11 @@ export class SmashWorld {
       this.camera.position.y += (desiredY - this.camera.position.y) * dampFactor;
       this.camera.position.z += (desiredZ - this.camera.position.z) * dampFactor;
 
-      _v1.set(px + orbit.forwardX * 0.6 + sx, 0.7 + sy, pz + orbit.forwardZ * 0.6);
+      _v1.set(
+        px + orbit.forwardX * 1.15 + sx,
+        0.95 * levelInfo.characterScale + sy,
+        pz + orbit.forwardZ * 1.15,
+      );
       this.camera.lookAt(_v1);
     }
 
@@ -2127,9 +2483,11 @@ export class SmashWorld {
       s.age += dt;
       if (s.age >= s.maxAge) {
         s.active = false;
-        _scale.set(0, 0, 0);
-        _mat4.makeScale(0, 0, 0);
-        this.debrisMesh.setMatrixAt(i, _mat4);
+        if (this.debrisMesh) {
+          _scale.set(0, 0, 0);
+          _mat4.makeScale(0, 0, 0);
+          this.debrisMesh.setMatrixAt(i, _mat4);
+        }
         continue;
       }
 
@@ -2155,21 +2513,23 @@ export class SmashWorld {
       s.ry += s.vry * dt;
       s.rz += s.vrz * dt;
 
-      const fadeStart = s.maxAge * 0.68;
-      const lifeScale =
-        s.age > fadeStart
-          ? Math.max(0, 1 - (s.age - fadeStart) / (s.maxAge - fadeStart))
-          : 1;
+      if (this.debrisMesh) {
+        const fadeStart = s.maxAge * 0.68;
+        const lifeScale =
+          s.age > fadeStart
+            ? Math.max(0, 1 - (s.age - fadeStart) / (s.maxAge - fadeStart))
+            : 1;
 
-      _v2.set(s.px, s.py, s.pz);
-      _euler.set(s.rx, s.ry, s.rz);
-      _quat.setFromEuler(_euler);
-      _scale.setScalar(s.scale * lifeScale);
-      _mat4.compose(_v2, _quat, _scale);
-      this.debrisMesh.setMatrixAt(i, _mat4);
+        _v2.set(s.px, s.py, s.pz);
+        _euler.set(s.rx, s.ry, s.rz);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(s.scale * lifeScale);
+        _mat4.compose(_v2, _quat, _scale);
+        this.debrisMesh.setMatrixAt(i, _mat4);
+      }
     }
 
-    if (anyUpdated) {
+    if (anyUpdated && this.debrisMesh) {
       this.debrisMesh.instanceMatrix.needsUpdate = true;
     }
   }
@@ -2326,6 +2686,92 @@ export class SmashWorld {
     }
   }
 
+  private render2DFallback(): void {
+    const ctx = this.ctx2d;
+    if (!ctx) return;
+
+    const w = this.canvasBounds.width;
+    const h = this.canvasBounds.height;
+    const dpr = Math.max(1, this.domElement.width / Math.max(1, w));
+    const focusX = this.camera.position.x;
+    const focusZ = this.camera.position.z;
+
+    const nearbyRooms: Array<{ cell: RoomCell; rootGroup: THREE.Group }> = [];
+    for (const mount of this.roomMounts.values()) {
+      const cell = mount.cell;
+      const rcx = cell.gx * ROOM_SIZE;
+      const rcz = cell.gz * ROOM_SIZE;
+      if (Math.hypot(rcx - focusX, rcz - focusZ) > 54) continue;
+      nearbyRooms.push({
+        cell,
+        rootGroup: mount.rootGroup,
+      });
+    }
+
+    const levelInfo = getLevelInfo(this.saveState.powerLevel);
+
+    renderSoftware3DFrame({
+      ctx,
+      width: w,
+      height: h,
+      dpr,
+      camera: this.camera,
+      scene: this.scene,
+      rooms: nearbyRooms,
+      extraRoots: [this.playerRig.root, this.smashRing, this.swingArc],
+      fpWeaponRoot: this.fpWeaponRoot,
+      playerShadow:
+        this.viewMode === 'standard' && this.mode !== 'title'
+          ? {
+              x: this.saveState.playerPos.x,
+              z: this.saveState.playerPos.z,
+              scale: levelInfo.characterScale,
+            }
+          : null,
+      scorches: this.scorches
+        .filter((sc) => sc.active)
+        .map((sc) => ({
+          x: sc.mesh.position.x,
+          z: sc.mesh.position.z,
+          scale: sc.baseScale,
+          alpha: (sc.mesh.material as THREE.MeshBasicMaterial).opacity,
+          color: `#${(sc.mesh.material as THREE.MeshBasicMaterial).color.getHexString()}`,
+        })),
+      shockwaves: this.shockwaves
+        .filter((sw) => sw.active && sw.age >= 0)
+        .map((sw) => {
+          const t = sw.age / sw.maxAge;
+          return {
+            x: sw.mesh.position.x,
+            z: sw.mesh.position.z,
+            radius: 0.35 + (1 - Math.pow(1 - t, 2)) * sw.maxScale,
+            color: `#${(sw.mesh.material as THREE.MeshBasicMaterial).color.getHexString()}`,
+            alpha: Math.max(0, (1 - t) * 0.8),
+          };
+        }),
+      flashPops: this.flashPops
+        .filter((fp) => fp.active)
+        .map((fp) => ({
+          x: fp.mesh.position.x,
+          y: fp.mesh.position.y,
+          z: fp.mesh.position.z,
+          scale: fp.maxScale,
+          color: `#${(fp.mesh.material as THREE.MeshBasicMaterial).color.getHexString()}`,
+          alpha: Math.max(0, (1 - fp.age / fp.maxAge) * 0.9),
+        })),
+      debris: this.debrisPool
+        .filter((d) => d.active)
+        .map((d) => ({
+          px: d.px,
+          py: d.py,
+          pz: d.pz,
+          scale: d.scale,
+          colorHex: d.colorHex,
+          alpha: Math.max(0.2, 1 - d.age / d.maxAge),
+        })),
+    });
+  }
+
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
@@ -2344,9 +2790,9 @@ export class SmashWorld {
       }
     });
 
-    this.renderer.dispose();
-    if (this.renderer.domElement.parentNode === this.container) {
-      this.container.removeChild(this.renderer.domElement);
+    this.renderer?.dispose();
+    if (this.domElement.parentNode === this.container) {
+      this.container.removeChild(this.domElement);
     }
   }
 }

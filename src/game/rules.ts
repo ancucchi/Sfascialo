@@ -563,6 +563,68 @@ export function computeContextualControls(
   return { inputForward, inputRight, yawTurn };
 }
 
+export function detectTouchMobileEnvironment(params: {
+  hasCoarsePointer: boolean;
+  maxTouchPoints: number;
+  innerWidth: number;
+  innerHeight: number;
+  userAgent: string;
+}): boolean {
+  if (params.hasCoarsePointer) return true;
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(params.userAgent)) {
+    return true;
+  }
+  return params.maxTouchPoints > 0 && Math.min(params.innerWidth, params.innerHeight) <= 900;
+}
+
+export function computeTouchDragControls(
+  dx: number,
+  dy: number,
+  viewMode: CameraViewMode,
+  maxRadius = 52,
+  deadzone = 6,
+): { inputForward: number; inputRight: number; yawTurn: number; magnitude: number } {
+  const dist = Math.hypot(dx, dy);
+  if (dist <= deadzone || maxRadius <= deadzone) {
+    return { inputForward: 0, inputRight: 0, yawTurn: 0, magnitude: 0 };
+  }
+  const clamped = Math.min(1, (dist - deadzone) / (maxRadius - deadzone));
+  const nx = (dx / dist) * clamped;
+  const ny = (dy / dist) * clamped;
+
+  if (viewMode === 'first_person') {
+    // Dragging up/down walks forward/backward; dragging left/right rotates view smoothly
+    return {
+      inputForward: -ny,
+      inputRight: 0,
+      yawTurn: -nx * 1.15,
+      magnitude: clamped,
+    };
+  }
+
+  // Standard 3rd person: full 360-degree camera-relative steering via press-and-drag
+  return {
+    inputForward: -ny,
+    inputRight: nx,
+    yawTurn: 0,
+    magnitude: clamped,
+  };
+}
+
+export function formatVideoModeLabel(params: {
+  hasWebGL: boolean;
+  isWebGL2?: boolean;
+  isSoftwareGl?: boolean;
+}): string {
+  if (!params.hasWebGL) {
+    return 'Software 3D (Canvas 2D)';
+  }
+  if (params.isSoftwareGl) {
+    return params.isWebGL2 ? 'WebGL 2 (Software)' : 'WebGL (Software)';
+  }
+  return params.isWebGL2 ? 'WebGL 2' : 'WebGL';
+}
+
 export function computeAimDirection(
   fromX: number,
   fromZ: number,

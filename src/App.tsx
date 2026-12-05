@@ -11,6 +11,7 @@ import {
   buildDestroyedBreakdown,
   buildHudSnapshot,
   createInitialSaveState,
+  detectTouchMobileEnvironment,
   parseSaveState,
   serializeSaveState,
 } from './game/rules';
@@ -22,7 +23,12 @@ import type {
   SaveState,
 } from './game/types';
 import { createInitialWorldGraph, type WorldGraph } from './game/worldGen';
-import { SmashWorld, type FloatingCue, type GameMode } from './three/SmashWorld';
+import {
+  SmashWorld,
+  type FloatingCue,
+  type GameMode,
+  type TouchStickOverlay,
+} from './three/SmashWorld';
 
 function readSavedState(): SaveState | null {
   try {
@@ -93,6 +99,17 @@ export default function App() {
     subtitle: string;
   } | null>(null);
   const [saveIndicator, setSaveIndicator] = useState(false);
+  const [isTouchMode, setIsTouchMode] = useState<boolean>(() =>
+    detectTouchMobileEnvironment({
+      hasCoarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)')?.matches),
+      maxTouchPoints: navigator.maxTouchPoints ?? 0,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      userAgent: navigator.userAgent ?? '',
+    }),
+  );
+  const [touchStick, setTouchStick] = useState<TouchStickOverlay | null>(null);
+  const [videoModeLabel, setVideoModeLabel] = useState<string>('WebGL');
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<SmashWorld | null>(null);
@@ -162,6 +179,12 @@ export default function App() {
     onCameraChange: (nextViewMode: CameraViewMode) => {
       setViewMode(nextViewMode);
     },
+    onTouchStickChange: (stick: TouchStickOverlay | null) => {
+      setTouchStick(stick);
+    },
+    onTouchModeChange: (touchActive: boolean) => {
+      setIsTouchMode(touchActive);
+    },
   });
 
   // Mount Three.js world once
@@ -181,7 +204,11 @@ export default function App() {
       onFloatingCue: (cue) => callbacksRef.current.onFloatingCue(cue),
       onBannerEvent: (ev) => callbacksRef.current.onBannerEvent(ev),
       onCameraChange: (vm) => callbacksRef.current.onCameraChange(vm),
+      onTouchStickChange: (stick) => callbacksRef.current.onTouchStickChange(stick),
+      onTouchModeChange: (touchActive) => callbacksRef.current.onTouchModeChange(touchActive),
     });
+    setIsTouchMode(world.isTouchModeActive());
+    setVideoModeLabel(world.getVideoModeLabel());
     worldRef.current = world;
     world.setMode(modeRef.current);
     setHud(buildHudSnapshot(startState, world.getWorldGraph()));
@@ -393,6 +420,7 @@ export default function App() {
         <TitleScreen
           hasSave={hasSave}
           savedSnapshot={hasSave ? hud : null}
+          videoModeLabel={videoModeLabel}
           onContinue={handleContinue}
           onNewGame={handleNewGame}
         />
@@ -402,6 +430,9 @@ export default function App() {
         <GameHud
           hud={hud}
           viewMode={viewMode}
+          videoModeLabel={videoModeLabel}
+          isTouchMode={isTouchMode}
+          touchStick={touchStick}
           musicMuted={musicMuted}
           sfxMuted={sfxMuted}
           floatingCues={floatingCues}
@@ -409,6 +440,9 @@ export default function App() {
           saveIndicator={saveIndicator}
           onToggleMusic={handleToggleMusic}
           onToggleSfx={handleToggleSfx}
+          onToggleViewMode={() => worldRef.current?.toggleViewMode()}
+          onAdjustZoom={(delta) => worldRef.current?.adjustZoom(delta)}
+          onMobileYawHold={(dir) => worldRef.current?.setMobileYawHold(dir)}
           onOpenMap={handleOpenMap}
           onOpenStats={handleOpenStats}
           onPause={handlePause}
