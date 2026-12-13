@@ -876,6 +876,8 @@ const NPC_ARCHETYPES: Record<
     colorHex: string;
     accentHex: string;
     scale: number;
+    description: string;
+    imagePath: string;
   }
 > = {
   low: {
@@ -888,6 +890,8 @@ const NPC_ARCHETYPES: Record<
     colorHex: '#0ea5e9',
     accentHex: '#fde047',
     scale: 0.85,
+    description: 'Veloce, completo azzurro, cappellino giallo e block-notes.',
+    imagePath: './screenshots/npcs/stagista-sprint.png',
   },
   medium: {
     tier: 4,
@@ -899,6 +903,8 @@ const NPC_ARCHETYPES: Record<
     colorHex: '#8b5cf6',
     accentHex: '#34d399',
     scale: 1.04,
+    description: 'Completo viola con visore tech verde acqua e spalline rinforzate.',
+    imagePath: './screenshots/npcs/consulente-it.png',
   },
   high: {
     tier: 7,
@@ -910,8 +916,56 @@ const NPC_ARCHETYPES: Record<
     colorHex: '#dc2626',
     accentHex: '#fbbf24',
     scale: 1.28,
+    description: 'Giacca rossa, corona dorata, spallacci d’oro e alta resistenza.',
+    imagePath: './screenshots/npcs/dirigente-vip.png',
+  },
+  director: {
+    tier: 12,
+    maxHp: 750,
+    xp: 900,
+    label: 'Direttore Generale',
+    speed: 1.75,
+    radius: 0.66,
+    colorHex: '#1e3a8a',
+    accentHex: '#f59e0b',
+    scale: 1.42,
+    description: 'Completo blu notte con doppia fascia dorata, medaglione e valigetta blindata.',
+    imagePath: './screenshots/npcs/direttore-generale.png',
+  },
+  cyber: {
+    tier: 20,
+    maxHp: 1400,
+    xp: 1950,
+    label: 'Magnate Cyber-Tech',
+    speed: 2.0,
+    radius: 0.72,
+    colorHex: '#312e81',
+    accentHex: '#22d3ee',
+    scale: 1.54,
+    description: 'Armatura indigo neon con visore olografico ciano, reattore sul petto e spallacci tech.',
+    imagePath: './screenshots/npcs/magnate-cyber-tech.png',
+  },
+  galactic: {
+    tier: 30,
+    maxHp: 2500,
+    xp: 4000,
+    label: 'Presidente Galattico',
+    speed: 1.65,
+    radius: 0.8,
+    colorHex: '#f8fafc',
+    accentHex: '#fbbf24',
+    scale: 1.68,
+    description: 'Abito imperiale bianco e platino con corona stellare, mantello e anello dorato.',
+    imagePath: './screenshots/npcs/presidente-galattico.png',
   },
 };
+
+export const NPC_ARCHETYPES_LIST = (
+  ['low', 'medium', 'high', 'director', 'cyber', 'galactic'] as const
+).map((difficulty) => ({
+  difficulty,
+  ...NPC_ARCHETYPES[difficulty],
+}));
 
 function populateRoomNpcs(room: RoomCell, worldSeed: number): NpcDefinition[] {
   const rng = mulberry32((worldSeed ^ ((room.index + 53) * 83492791)) >>> 0);
@@ -928,8 +982,23 @@ function populateRoomNpcs(room: RoomCell, worldSeed: number): NpcDefinition[] {
       difficulty = i === 0 ? 'low' : 'medium';
     } else if (room.index <= 3) {
       difficulty = pick(rng, ['low', 'low', 'medium']);
-    } else {
+    } else if (room.index === 4) {
       difficulty = pick(rng, ['low', 'medium', 'high']);
+    } else if (room.index <= 9) {
+      difficulty =
+        i === 0 && room.index % 2 === 1
+          ? 'director'
+          : pick(rng, ['low', 'medium', 'high', 'director']);
+    } else if (room.index <= 15) {
+      difficulty =
+        i === 0 && room.index % 2 === 0
+          ? 'cyber'
+          : pick(rng, ['medium', 'high', 'director', 'cyber']);
+    } else {
+      difficulty =
+        i === 0 && room.index % 2 === 0
+          ? 'galactic'
+          : pick(rng, ['high', 'director', 'cyber', 'galactic']);
     }
 
     const spec = NPC_ARCHETYPES[difficulty];

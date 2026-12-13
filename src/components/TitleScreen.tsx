@@ -100,8 +100,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
         <p className="text-slate-700 text-base leading-relaxed mb-7 max-w-md">
           Esplora un complesso aziendale infinito generato casualmente a ogni nuova
-          partita. Rompi oggetti sempre più grandi salendo fino al Livello 12+ al tuo
-          ritmo.
+          partita. Sblocca tutte le 40 armi e distruggi oggetti sempre più grandi fino al
+          Livello 40+ al tuo ritmo.
         </p>
 
         {hasSave && savedSnapshot ? (
@@ -135,10 +135,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               >
                 Nuova Partita
               </button>
+              <a
+                href="./help.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="help-btn"
+                className="px-5 py-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 active:scale-[0.98] text-amber-900 border border-amber-300 font-semibold text-sm shadow-sm transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 whitespace-nowrap inline-flex items-center justify-center"
+              >
+                HELP
+              </a>
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               data-start="true"
@@ -147,6 +156,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               Inizia a Giocare
             </button>
+            <a
+              href="./help.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="help-btn"
+              className="px-6 py-4 rounded-xl bg-amber-50 hover:bg-amber-100 active:scale-[0.98] text-amber-900 border border-amber-300 font-semibold text-base shadow-sm transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 whitespace-nowrap inline-flex items-center justify-center"
+            >
+              HELP
+            </a>
           </div>
         )}
       </div>

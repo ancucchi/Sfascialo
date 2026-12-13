@@ -938,23 +938,26 @@ export class SmashWorld {
 
   private syncEquippedWeapon(powerLevel: number): void {
     const next = getWeaponForLevel(powerLevel);
-    const levelChanged = !this.thirdPersonWeapon || this.equippedWeapon.id !== next.id;
+    const levelChanged = !this.thirdPersonWeapon || this.equippedWeapon.level !== next.level;
     this.equippedWeapon = next;
     if (!levelChanged) return;
 
     this.disposeWeaponRig(this.playerRig.weaponSocket, this.thirdPersonWeapon);
-    this.thirdPersonWeapon = createWeaponMesh(next.id);
+    this.thirdPersonWeapon = createWeaponMesh(next.id, next.isSparkling);
     this.thirdPersonWeapon.root.scale.setScalar(next.scale);
     this.playerRig.weaponSocket.add(this.thirdPersonWeapon.root);
 
     this.disposeWeaponRig(this.fpWeaponRoot, this.fpWeaponRig);
-    this.fpWeaponRig = createWeaponMesh(next.id);
-    // Angle FPS weapon prominently in lower-right foreground without obscuring crosshair or bottom HUD
-    const fpScale = Math.min(0.58, 0.52 * (0.85 + 0.15 * next.scale) / Math.sqrt(next.scale));
+    this.fpWeaponRig = createWeaponMesh(next.id, next.isSparkling);
+    // Angle FPS weapon prominently in lower-right foreground; Lv.21-40 sparkling variants appear noticeably larger
+    const baseFpScale = Math.min(0.46, 0.35 + next.scale * 0.07);
+    const fpScale = next.isSparkling ? Math.min(0.68, baseFpScale * 1.28) : baseFpScale;
     this.fpWeaponRig.root.scale.setScalar(fpScale);
     this.fpWeaponRig.root.rotation.set(0.18, -Math.PI * 0.82, 0.18);
     this.fpWeaponRoot.add(this.fpWeaponRig.root);
     this.domElement.dataset.weapon = next.id;
+    this.domElement.dataset.weaponLevel = String(next.level);
+    this.domElement.dataset.weaponSparkling = String(next.isSparkling);
   }
 
   private emitChaosImpact(
@@ -980,8 +983,8 @@ export class SmashWorld {
     fpSlot.mesh.scale.setScalar(0.2);
     fpSlot.mesh.visible = true;
 
-    // 2. Expanding Shockwave Rings (1-3 rings based on weapon tier)
-    const ringCount = Math.min(3, w.shockwaveRings);
+    // 2. Expanding Shockwave Rings (1-4 rings based on weapon tier)
+    const ringCount = Math.min(4, w.shockwaveRings);
     for (let r = 0; r < ringCount; r++) {
       const sw = this.shockwaves[this.shockwaveCursor];
       this.shockwaveCursor = (this.shockwaveCursor + 1) % this.shockwaves.length;
@@ -1155,23 +1158,11 @@ export class SmashWorld {
     const info = getLevelInfo(this.saveState.powerLevel);
     this.playerRig.root.scale.setScalar(info.characterScale);
 
-    const tierColors = [
-      '#ff6b4a',
-      '#0ea5e9',
-      '#10b981',
-      '#8b5cf6',
-      '#eab308',
-      '#ec4899',
-      '#6366f1',
-      '#ef4444',
-      '#14b8a6',
-      '#f59e0b',
-      '#a855f7',
-      '#f43f5e',
-    ];
-    const c = tierColors[Math.min(tierColors.length - 1, this.saveState.powerLevel - 1)];
-    this.playerRig.jacketMat.color.set(c);
-    (this.playerRig.auraRing.material as THREE.MeshBasicMaterial).color.set(c);
+    const weapon = getWeaponForLevel(this.saveState.powerLevel);
+    this.playerRig.jacketMat.color.set(weapon.accentColor);
+    (this.playerRig.auraRing.material as THREE.MeshBasicMaterial).color.set(
+      weapon.isSparkling ? '#fbbf24' : weapon.accentColor,
+    );
     this.syncEquippedWeapon(this.saveState.powerLevel);
   }
 
@@ -1937,7 +1928,9 @@ export class SmashWorld {
       this.callbacks.onBannerEvent({
         kind: 'levelup',
         title: `Livello ${newLevel} — ${newInfo.title}!`,
-        subtitle: `Nuova arma sbloccata: ${newWeapon.name} · Distruggi fino al Tier ${Math.min(10, newLevel)}!`,
+        subtitle: newWeapon.isSparkling
+          ? `Arma Sfavillante (+50%): ${newWeapon.name}!`
+          : `Nuova arma sbloccata: ${newWeapon.name} · Distruggi fino al Tier ${Math.min(10, newLevel)}!`,
       });
     };
 
@@ -2665,7 +2658,7 @@ export class SmashWorld {
         const rpm = swingP > 0 ? 28 : 10;
         if (this.equippedWeapon.id === 'circular_saw') {
           rig.rotor.rotation.x += dt * rpm;
-        } else if (this.equippedWeapon.id === 'drill') {
+        } else if (this.equippedWeapon.id === 'drill' || this.equippedWeapon.id === 'orbital_laser') {
           rig.rotor.rotation.z += dt * rpm;
         } else if (this.equippedWeapon.id === 'chainsaw') {
           rig.rotor.position.x = Math.sin(this.weaponTime * 65) * (swingP > 0 ? 0.024 : 0.008);
@@ -2676,11 +2669,20 @@ export class SmashWorld {
       if (rig.piston) {
         const freq = swingP > 0 ? 55 : 14;
         const amp = swingP > 0 ? 0.14 : 0.025;
-        rig.piston.position.y = 0.02 + Math.sin(this.weaponTime * freq) * amp;
+        if (this.equippedWeapon.id === 'hydraulic_ram') {
+          rig.piston.position.z = 0.72 + Math.sin(this.weaponTime * freq) * amp;
+        } else {
+          rig.piston.position.y = 0.02 + Math.sin(this.weaponTime * freq) * amp;
+        }
       }
       if (rig.flameCone) {
-        const baseScale = this.equippedWeapon.id === 'flamethrower'
-          ? (swingP > 0 ? 1.15 + Math.sin(this.weaponTime * 48) * 0.22 : 0.24 + Math.sin(this.weaponTime * 20) * 0.05)
+        const isContinuous =
+          this.equippedWeapon.id === 'flamethrower' ||
+          this.equippedWeapon.id === 'cryo_disruptor' ||
+          this.equippedWeapon.id === 'plasma_cannon' ||
+          this.equippedWeapon.id === 'orbital_laser';
+        const baseScale = isContinuous
+          ? (swingP > 0 ? 1.15 + Math.sin(this.weaponTime * 48) * 0.22 : 0.26 + Math.sin(this.weaponTime * 20) * 0.05)
           : (swingP > 0 ? 1.45 * attackCurve : 0.01);
         rig.flameCone.scale.setScalar(Math.max(0.01, baseScale));
         rig.flameCone.rotation.z += dt * 16;
@@ -2688,6 +2690,17 @@ export class SmashWorld {
       if (rig.glowBlade) {
         const pulse = 0.92 + Math.sin(this.weaponTime * 18) * 0.12 + attackCurve * 0.25;
         rig.glowBlade.scale.set(pulse, 1, pulse);
+      }
+      if (rig.sparkleGroup) {
+        rig.sparkleGroup.rotation.y += dt * 2.8;
+        rig.sparkleGroup.rotation.z = Math.sin(this.weaponTime * 2.2) * 0.22;
+        for (let k = 1; k < rig.sparkleGroup.children.length; k++) {
+          const star = rig.sparkleGroup.children[k];
+          const phase = typeof star.userData.phase === 'number' ? star.userData.phase : k;
+          const twinkle = 0.65 + Math.sin(this.weaponTime * 7.5 + phase) * 0.45;
+          star.scale.setScalar(Math.max(0.25, twinkle));
+          star.rotation.y += dt * 4.5;
+        }
       }
     }
 

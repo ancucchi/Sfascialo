@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BASE_WEAPON_CATALOG,
+  LEVEL_THRESHOLDS,
   MAX_MAP_ZOOM,
   MIN_MAP_ZOOM,
   WEAPON_CATALOG,
@@ -14,6 +16,7 @@ import {
   computeContextualControls,
   computeFirstPersonCameraTransform,
   computeResponsiveMapViewBox,
+  computeSmashDamage,
   computeTopDownCameraTransform,
   computeTouchDragControls,
   createInitialSaveState,
@@ -35,6 +38,7 @@ import {
 } from './rules';
 import { APP_AUTHOR_CREDIT, APP_RELEASE_DATE, APP_VERSION } from './version';
 import {
+  NPC_ARCHETYPES_LIST,
   ROOM_HALF,
   ROOM_SIZE,
   clampPositionInsideRooms,
@@ -45,7 +49,8 @@ import {
   reconstructWorldGraph,
 } from './worldGen';
 
-test('extended 12+ level thresholds scale smoothly and infinitely', () => {
+test('extended 40+ level thresholds scale smoothly and infinitely', () => {
+  assert.equal(LEVEL_THRESHOLDS.length, 40);
   assert.equal(getLevelFromXp(0), 1);
   assert.equal(getLevelFromXp(259), 1);
   assert.equal(getLevelFromXp(260), 2);
@@ -53,7 +58,11 @@ test('extended 12+ level thresholds scale smoothly and infinitely', () => {
   assert.equal(getLevelFromXp(1500), 4);
   assert.equal(getLevelFromXp(28000), 12);
   assert.equal(getLevelFromXp(35500), 13);
-  assert.ok(getLevelInfo(13).title.includes('Leggenda Infinita'));
+
+  const lv40 = getLevelInfo(40);
+  assert.equal(getLevelFromXp(lv40.minXp), 40);
+  assert.equal(getLevelFromXp(lv40.nextXp!), 41);
+  assert.ok(getLevelInfo(41).title.includes('Leggenda Infinita'));
 });
 
 test('tier smash eligibility enforces level without penalties across 10 tiers', () => {
@@ -184,7 +193,7 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
   assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
-  assert.equal(APP_VERSION, '1.12');
+  assert.equal(APP_VERSION, '1.14');
   assert.match(APP_RELEASE_DATE, /^\d{2} [a-z]+ \d{4}$/);
   assert.equal(APP_AUTHOR_CREDIT, 'Made by Ancucchi');
 });
@@ -266,18 +275,37 @@ test('walls are subdivided into medium/high HP destructible breach segments', ()
 });
 
 test('rooms spawn multi-tier autonomous NPCs and breakdown stats aggregate by level and type', () => {
-  const graph = createInitialWorldGraph(8888, 16);
+  const graph = createInitialWorldGraph(8888, 24);
   const allNpcs = graph.rooms.flatMap((r) => r.npcs);
-  assert.ok(allNpcs.length >= 30);
+  assert.ok(allNpcs.length >= 45);
   assert.ok(allNpcs.some((n) => n.difficulty === 'low'));
   assert.ok(allNpcs.some((n) => n.difficulty === 'medium'));
   assert.ok(allNpcs.some((n) => n.difficulty === 'high'));
+  assert.ok(allNpcs.some((n) => n.difficulty === 'director'));
+  assert.ok(allNpcs.some((n) => n.difficulty === 'cyber'));
+  assert.ok(allNpcs.some((n) => n.difficulty === 'galactic'));
 
   const lowNpc = allNpcs.find((n) => n.difficulty === 'low')!;
   const lockedNpc = resolveNpcHitAttempt({ xp: 0, powerLevel: 1 }, lowNpc, lowNpc.maxHp, false);
   assert.equal(lockedNpc.outcome, 'locked');
   const smashedNpc = resolveNpcHitAttempt({ xp: 300, powerLevel: 2 }, lowNpc, lowNpc.maxHp, true);
   assert.equal(smashedNpc.outcome, 'destroyed');
+
+  const directorNpc = allNpcs.find((n) => n.difficulty === 'director')!;
+  assert.equal(resolveNpcHitAttempt({ xp: 20000, powerLevel: 11 }, directorNpc, directorNpc.maxHp, false).outcome, 'locked');
+  assert.equal(resolveNpcHitAttempt({ xp: 28000, powerLevel: 12 }, directorNpc, directorNpc.maxHp, true).outcome, 'destroyed');
+
+  const cyberNpc = allNpcs.find((n) => n.difficulty === 'cyber')!;
+  assert.equal(resolveNpcHitAttempt({ xp: 90000, powerLevel: 19 }, cyberNpc, cyberNpc.maxHp, false).outcome, 'locked');
+  const cyberHit1 = resolveNpcHitAttempt({ xp: 105000, powerLevel: 20 }, cyberNpc, cyberNpc.maxHp, true);
+  assert.equal(cyberHit1.outcome, 'damaged');
+  assert.equal(resolveNpcHitAttempt({ xp: 105000, powerLevel: 20 }, cyberNpc, cyberHit1.remainingHp, true).outcome, 'destroyed');
+
+  const galacticNpc = allNpcs.find((n) => n.difficulty === 'galactic')!;
+  assert.equal(resolveNpcHitAttempt({ xp: 250000, powerLevel: 29 }, galacticNpc, galacticNpc.maxHp, false).outcome, 'locked');
+  const galHit1 = resolveNpcHitAttempt({ xp: 300000, powerLevel: 30 }, galacticNpc, galacticNpc.maxHp, true);
+  assert.equal(galHit1.outcome, 'damaged');
+  assert.equal(resolveNpcHitAttempt({ xp: 300000, powerLevel: 30 }, galacticNpc, galHit1.remainingHp, true).outcome, 'destroyed');
 
   const state = createInitialSaveState(8888);
   const propA = graph.rooms[0].props[0];
@@ -300,25 +328,47 @@ test('rooms spawn multi-tier autonomous NPCs and breakdown stats aggregate by le
   assert.ok(breakdown.byType.length >= 2);
 });
 
-test('every power level unlocks a unique escalating weapon and A/D/Arrows rotate while Q/E strafe in all views', () => {
-  assert.equal(WEAPON_CATALOG.length, 12);
-  const seenIds = new Set(WEAPON_CATALOG.map((w) => w.id));
-  assert.equal(seenIds.size, 12);
+test('40 weapons (20 base + 20 sparkling +50% variants) unlock across levels and A/D/Arrows rotate while Q/E strafe', () => {
+  assert.equal(BASE_WEAPON_CATALOG.length, 20);
+  assert.equal(WEAPON_CATALOG.length, 40);
+  const seenIds = new Set(BASE_WEAPON_CATALOG.map((w) => w.id));
+  assert.equal(seenIds.size, 20);
 
   const w1 = getWeaponForLevel(1);
-  const w3 = getWeaponForLevel(3);
-  const w5 = getWeaponForLevel(5);
-  const w7 = getWeaponForLevel(7);
   const w12 = getWeaponForLevel(12);
-  const w15 = getWeaponForLevel(15);
+  const w20 = getWeaponForLevel(20);
+  const w21 = getWeaponForLevel(21);
+  const w40 = getWeaponForLevel(40);
+  const w45 = getWeaponForLevel(45);
 
   assert.equal(w1.id, 'hammer');
-  assert.equal(w3.id, 'sledgehammer');
-  assert.equal(w5.id, 'chainsaw');
-  assert.equal(w7.id, 'flamethrower');
+  assert.equal(w1.isSparkling, false);
   assert.equal(w12.id, 'seismic_maul');
-  assert.equal(w15.id, 'seismic_maul');
-  assert.ok(w12.chaosScale > w7.chaosScale && w7.chaosScale > w3.chaosScale && w3.chaosScale > w1.chaosScale);
+  assert.equal(w20.id, 'orbital_laser');
+  assert.equal(w20.isSparkling, false);
+
+  // Level 21 cycles back to weapon #1 (hammer) at +50% scale, sparkling, and coherent higher power
+  assert.equal(w21.id, 'hammer');
+  assert.equal(w21.baseLevel, 1);
+  assert.equal(w21.isSparkling, true);
+  assert.ok(w21.name.includes('Sfavillante'));
+  assert.ok(Math.abs(w21.scale - w1.scale * 1.5) < 1e-3);
+  assert.ok(w21.chaosScale > w20.chaosScale);
+  assert.ok(computeSmashDamage(21, false) > computeSmashDamage(20, false));
+
+  // Level 40 is weapon #20 sparkling at +50% scale; Level 41+ keeps Lv.40 weapon
+  assert.equal(w40.id, 'orbital_laser');
+  assert.equal(w40.isSparkling, true);
+  assert.ok(Math.abs(w40.scale - w20.scale * 1.5) < 1e-3);
+  assert.equal(w45.level, 40);
+  assert.ok(computeSmashDamage(40, false) > computeSmashDamage(21, false));
+
+  // All 6 NPC archetypes have photo paths and required levels
+  assert.equal(NPC_ARCHETYPES_LIST.length, 6);
+  assert.deepEqual(
+    NPC_ARCHETYPES_LIST.map((n) => n.tier),
+    [2, 4, 7, 12, 20, 30],
+  );
 
   // Unified across all 3 views: A/ArrowLeft rotate left (+1), D/ArrowRight rotate right (-1), Q/E strafe (-1 / +1)
   for (const mode of ['standard', 'first_person', 'top_down'] as const) {

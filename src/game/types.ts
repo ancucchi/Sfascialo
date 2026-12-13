@@ -93,13 +93,22 @@ export type WeaponId =
   | 'drill'
   | 'rocket_launcher'
   | 'laser_sword'
-  | 'seismic_maul';
+  | 'seismic_maul'
+  | 'sonic_hammer'
+  | 'hydraulic_ram'
+  | 'vibro_katana'
+  | 'plasma_cannon'
+  | 'cryo_disruptor'
+  | 'gravity_maul'
+  | 'emp_pulverizer'
+  | 'orbital_laser';
 
 export type WeaponAnimationStyle = 'swing' | 'thrust' | 'spin' | 'flame' | 'slam';
 
 export interface WeaponDefinition {
   id: WeaponId;
   level: number;
+  baseLevel: number;
   name: string;
   shortLabel: string;
   style: WeaponAnimationStyle;
@@ -109,9 +118,26 @@ export interface WeaponDefinition {
   shockwaveRings: number;
   chaosScale: number;
   scale: number;
+  isSparkling: boolean;
+  imagePath: string;
 }
 
-export type NpcDifficulty = 'low' | 'medium' | 'high';
+export type NpcDifficulty = 'low' | 'medium' | 'high' | 'director' | 'cyber' | 'galactic';
+
+export interface NpcArchetypeSpec {
+  difficulty: NpcDifficulty;
+  tier: number;
+  maxHp: number;
+  xp: number;
+  label: string;
+  speed: number;
+  radius: number;
+  colorHex: string;
+  accentHex: string;
+  scale: number;
+  description: string;
+  imagePath: string;
+}
 
 export interface NpcDefinition {
   id: string;
@@ -255,6 +281,7 @@ export interface GameHudSnapshot {
   weaponId: WeaponId;
   weaponName: string;
   weaponAccentColor: string;
+  isWeaponSparkling: boolean;
 }
 
 export interface BreakdownTypeEntry {

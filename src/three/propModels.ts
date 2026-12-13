@@ -20,6 +20,7 @@ export interface WeaponRig {
   piston?: THREE.Object3D;
   flameCone?: THREE.Object3D;
   glowBlade?: THREE.Object3D;
+  sparkleGroup?: THREE.Group;
 }
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -692,13 +693,40 @@ export function createNpcCharacter(npc: NpcDefinition): NpcRig {
     addPart(bodyGroup, new THREE.BoxGeometry(0.24, 0.04, 0.16), accentMat, 0, 1.09, 0.22);
     addPart(bodyGroup, new THREE.BoxGeometry(0.22, 0.28, 0.04), accentMat, 0.42, 0.45, 0.2);
   } else if (npc.difficulty === 'medium') {
-    // Tech visor + shoulder pads + tablet
+    // Tech visor + shoulder pads
     addPart(bodyGroup, new THREE.BoxGeometry(0.38, 0.11, 0.12), accentMat, 0, 0.92, 0.19);
     addPart(bodyGroup, new THREE.BoxGeometry(0.76, 0.1, 0.26), suitMat, 0, 0.66, 0);
-  } else {
-    // Executive gold crown + shoulder armor + power ring
+  } else if (npc.difficulty === 'high') {
+    // Executive gold crown + shoulder armor
     addPart(bodyGroup, new THREE.CylinderGeometry(0.22, 0.18, 0.18, 6), accentMat, 0, 1.18, 0);
     addPart(bodyGroup, new THREE.BoxGeometry(0.84, 0.14, 0.32), accentMat, 0, 0.67, 0);
+  } else if (npc.difficulty === 'director') {
+    // Lv.12 Direttore Generale: gold medallion, twin shoulder stripes, armored briefcase & top hat
+    const steelCase = getStdMat('#94a3b8', 0.25, 0.85);
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.28, 0.28, 0.05, 12), accentMat, 0, 1.11, 0);
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.19, 0.2, 0.24, 12), suitMat, 0, 1.24, 0);
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12), accentMat, 0, 1.15, 0);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.86, 0.12, 0.3), accentMat, 0, 0.67, 0);
+    addPart(bodyGroup, new THREE.OctahedronGeometry(0.09, 0), accentMat, 0, 0.56, 0.34);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.12, 0.28, 0.36), steelCase, 0.48, 0.28, 0.12);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.14, 0.06, 0.14), accentMat, 0.48, 0.44, 0.12);
+  } else if (npc.difficulty === 'cyber') {
+    // Lv.20 Magnate Cyber-Tech: glowing cyan holographic visor, chest arc core, shoulder wings & antenna
+    const neonMat = getStdMat('#22d3ee', 0.1, 0.2, { emissive: '#06b6d4', emissiveIntensity: 1.45 });
+    addPart(bodyGroup, new THREE.BoxGeometry(0.46, 0.13, 0.16), neonMat, 0, 0.93, 0.19, 0, 0, 0, false);
+    addPart(bodyGroup, new THREE.OctahedronGeometry(0.12, 0), neonMat, 0, 0.48, 0.34, 0, 0, 0, false);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.94, 0.14, 0.34), suitMat, 0, 0.68, 0);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.98, 0.05, 0.36), neonMat, 0, 0.74, 0, 0, 0, 0, false);
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.025, 0.03, 0.34, 6), neonMat, -0.22, 1.18, -0.08, 0, 0, 0.15, false);
+  } else {
+    // Lv.30 Presidente Galattico: imperial white/gold cape, star crown & orbiting golden halo
+    const capeMat = getStdMat('#dc2626', 0.5, 0.1);
+    const starGold = getStdMat('#fde047', 0.12, 0.6, { emissive: '#f59e0b', emissiveIntensity: 0.95 });
+    addPart(bodyGroup, new THREE.BoxGeometry(0.68, 0.64, 0.08), capeMat, 0, 0.44, -0.34, 0.14, 0, 0);
+    addPart(bodyGroup, new THREE.BoxGeometry(0.96, 0.16, 0.36), accentMat, 0, 0.68, 0);
+    addPart(bodyGroup, new THREE.CylinderGeometry(0.25, 0.2, 0.22, 8), starGold, 0, 1.2, 0, 0, 0, 0, false);
+    addPart(bodyGroup, new THREE.OctahedronGeometry(0.13, 0), starGold, 0, 1.38, 0, 0, 0, 0, false);
+    addPart(bodyGroup, new THREE.TorusGeometry(0.42, 0.03, 8, 20), starGold, 0, 1.26, 0, Math.PI / 2 - 0.18, 0, 0, false);
   }
 
   const ringMat = new THREE.MeshBasicMaterial({
@@ -717,7 +745,92 @@ export function createNpcCharacter(npc: NpcDefinition): NpcRig {
   return { root, bodyGroup, leftArm, rightArm, leftFoot, rightFoot };
 }
 
-export function createWeaponMesh(weaponId: WeaponId): WeaponRig {
+const sparkleMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
+function getSparklingMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const key = src.uuid;
+  let cached = sparkleMatCache.get(key);
+  if (!cached) {
+    cached = src.clone();
+    // Infuse warm golden-prismatic sheen so Lv.21-40 weapons visibly gleam
+    const goldTint = new THREE.Color('#fde047');
+    cached.color.lerp(goldTint, 0.24);
+    if (cached.emissive.getHex() === 0) {
+      cached.emissive.set('#f59e0b');
+      cached.emissiveIntensity = 0.38;
+    } else {
+      cached.emissiveIntensity = Math.max(0.75, cached.emissiveIntensity * 1.35);
+    }
+    cached.metalness = Math.max(0.42, cached.metalness);
+    cached.roughness = Math.min(0.28, cached.roughness);
+    sparkleMatCache.set(key, cached);
+  }
+  return cached;
+}
+
+function applySparkleEnhancement(rig: WeaponRig): WeaponRig {
+  rig.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.material instanceof THREE.MeshStandardMaterial) {
+      mesh.material = getSparklingMaterial(mesh.material);
+    }
+  });
+
+  const box = new THREE.Box3().setFromObject(rig.root);
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  box.getCenter(center);
+  box.getSize(size);
+  const radius = Math.max(0.32, Math.min(0.85, size.length() * 0.42));
+
+  const sparkleGroup = new THREE.Group();
+  sparkleGroup.position.copy(center);
+
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: '#fde047',
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  });
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.022, 8, 20), haloMat);
+  halo.rotation.x = Math.PI * 0.34;
+  halo.rotation.y = Math.PI * 0.18;
+  sparkleGroup.add(halo);
+
+  const starColors = ['#fde047', '#ffffff', '#38bdf8', '#fb7185', '#fde047', '#ffffff', '#fbbf24'];
+  const starGeo = new THREE.OctahedronGeometry(0.068, 0);
+  for (let i = 0; i < starColors.length; i++) {
+    const angle = (i / starColors.length) * Math.PI * 2;
+    const elev = ((i % 3) - 1) * 0.36;
+    const rDist = radius * (0.76 + (i % 2) * 0.2);
+    const starMat = new THREE.MeshBasicMaterial({
+      color: starColors[i],
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.set(
+      Math.cos(angle) * rDist,
+      elev * radius,
+      Math.sin(angle) * rDist,
+    );
+    star.userData.phase = i * 0.95;
+    sparkleGroup.add(star);
+  }
+
+  rig.root.add(sparkleGroup);
+  rig.sparkleGroup = sparkleGroup;
+  return rig;
+}
+
+export function createWeaponMesh(weaponId: WeaponId, isSparkling = false): WeaponRig {
+  const rig = buildBaseWeaponMesh(weaponId);
+  return isSparkling ? applySparkleEnhancement(rig) : rig;
+}
+
+function buildBaseWeaponMesh(weaponId: WeaponId): WeaponRig {
   const root = new THREE.Group();
   const handleWood = getStdMat('#a16227', 0.78, 0.04);
   const darkGrip = getStdMat('#1e293b', 0.82, 0.12);
@@ -944,6 +1057,172 @@ export function createWeaponMesh(weaponId: WeaponId): WeaponRig {
       addPart(rotor, new THREE.OctahedronGeometry(0.16, 0), plasmaMat, 0, 0.26, 0, 0, 0, 0, false);
       root.add(rotor);
       return { root, rotor, glowBlade: rotor };
+    }
+
+    case 'sonic_hammer': {
+      // Lv. 13: Acoustic resonant sonic hammer with cyan speaker dishes & sound ring
+      addPart(root, new THREE.CylinderGeometry(0.052, 0.06, 1.06, 10), darkIron, 0, 0.42, 0.08, 0.2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.066, 0.066, 0.26, 10), darkGrip, 0, 0.04, 0.0, 0.2, 0, 0);
+      const sonicBlue = getStdMat('#0284c7', 0.26, 0.6);
+      const sonicEmit = getStdMat('#38bdf8', 0.12, 0.2, { emissive: '#0ea5e9', emissiveIntensity: 1.35 });
+      addPart(root, new THREE.BoxGeometry(0.32, 0.28, 0.56), sonicBlue, 0, 0.96, 0.22, 0.2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.22, 0.15, 0.12, 14), sonicEmit, 0, 0.9, 0.52, Math.PI / 2 + 0.2, 0, 0, false);
+      addPart(root, new THREE.CylinderGeometry(0.22, 0.15, 0.12, 14), sonicEmit, 0, 1.02, -0.08, -Math.PI / 2 + 0.2, 0, 0, false);
+      const glowBlade = new THREE.Group();
+      glowBlade.position.set(0, 0.96, 0.22);
+      const waveMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.85, depthWrite: false });
+      addPart(glowBlade, new THREE.TorusGeometry(0.28, 0.028, 8, 18), waveMat, 0, 0, 0.36, 0.2, 0, 0, false);
+      addPart(glowBlade, new THREE.TorusGeometry(0.36, 0.022, 8, 18), waveMat, 0, 0, 0.46, 0.2, 0, 0, false);
+      root.add(glowBlade);
+      return { root, glowBlade };
+    }
+
+    case 'hydraulic_ram': {
+      // Lv. 14: Heavy industrial yellow/steel hydraulic battering ram with dual cylinders
+      addPart(root, new THREE.BoxGeometry(0.32, 0.26, 0.62), brassMat, 0, 0.26, 0.18);
+      addPart(root, new THREE.BoxGeometry(0.46, 0.07, 0.08), darkGrip, 0, 0.42, 0.05);
+      addPart(root, new THREE.CylinderGeometry(0.065, 0.065, 0.54, 10), warningOrange, -0.1, 0.26, 0.48, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.065, 0.065, 0.54, 10), warningOrange, 0.1, 0.26, 0.48, Math.PI / 2, 0, 0);
+      const piston = new THREE.Group();
+      piston.position.set(0, 0.26, 0.72);
+      addPart(piston, new THREE.CylinderGeometry(0.055, 0.055, 0.46, 10), steelMat, 0, 0, 0.16, Math.PI / 2, 0, 0);
+      addPart(piston, new THREE.BoxGeometry(0.36, 0.3, 0.16), darkIron, 0, 0, 0.42);
+      addPart(piston, new THREE.BoxGeometry(0.28, 0.22, 0.06), crimsonMat, 0, 0, 0.51);
+      root.add(piston);
+      return { root, piston };
+    }
+
+    case 'vibro_katana': {
+      // Lv. 15: Sleek neon-emerald vibrating high-frequency katana
+      addPart(root, new THREE.CylinderGeometry(0.042, 0.048, 0.38, 10), darkGrip, 0, 0.18, 0.04, 0.16, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12), brassMat, 0, 0.37, 0.07, 0.16, 0, 0);
+      const glowBlade = new THREE.Group();
+      glowBlade.position.set(0, 0.39, 0.08);
+      glowBlade.rotation.x = 0.16;
+      const bladeSteel = getStdMat('#ecfdf5', 0.14, 0.88);
+      const neonEdge = new THREE.MeshBasicMaterial({ color: '#10b981', transparent: true, opacity: 0.92, depthWrite: false });
+      addPart(glowBlade, new THREE.BoxGeometry(0.036, 1.24, 0.11), bladeSteel, 0, 0.62, 0, 0, 0, 0, true);
+      addPart(glowBlade, new THREE.BoxGeometry(0.018, 1.28, 0.05), neonEdge, 0, 0.64, 0.065, 0, 0, 0, false);
+      addPart(glowBlade, new THREE.ConeGeometry(0.055, 0.18, 4), neonEdge, 0, 1.32, 0.02, 0, Math.PI / 4, 0, false);
+      root.add(glowBlade);
+      return { root, glowBlade };
+    }
+
+    case 'plasma_cannon': {
+      // Lv. 16: Twin-coil futuristic violet plasma cannon with glowing energy blast
+      const violetMetal = getStdMat('#5b21b6', 0.28, 0.55);
+      const plasmaCore = getStdMat('#c084fc', 0.1, 0.1, { emissive: '#8b5cf6', emissiveIntensity: 1.5 });
+      addPart(root, new THREE.BoxGeometry(0.32, 0.28, 0.72), darkIron, 0, 0.24, 0.2);
+      addPart(root, new THREE.CylinderGeometry(0.14, 0.16, 0.68, 12), violetMetal, 0, 0.28, 0.64, Math.PI / 2, 0, 0);
+      for (let i = 0; i < 3; i++) {
+        addPart(root, new THREE.TorusGeometry(0.17, 0.028, 8, 16), plasmaCore, 0, 0.28, 0.44 + i * 0.2, 0, 0, 0, false);
+      }
+      const flameCone = new THREE.Group();
+      flameCone.position.set(0, 0.28, 1.02);
+      const plasmaOuter = new THREE.MeshBasicMaterial({ color: '#8b5cf6', transparent: true, opacity: 0.72, depthWrite: false });
+      const plasmaInner = new THREE.MeshBasicMaterial({ color: '#e9d5ff', transparent: true, opacity: 0.92, depthWrite: false });
+      const pOuter = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.35, 10), plasmaOuter);
+      pOuter.rotation.x = Math.PI / 2;
+      pOuter.position.z = 0.65;
+      const pInner = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), plasmaInner);
+      flameCone.add(pOuter);
+      flameCone.add(pInner);
+      flameCone.scale.setScalar(0.32);
+      root.add(flameCone);
+      return { root, flameCone };
+    }
+
+    case 'cryo_disruptor': {
+      // Lv. 17: Cryogenic frost-blue disruptor with ice tank & crystalline jet
+      const cryoTank = getStdMat('#0891b2', 0.22, 0.45);
+      const frostCrystal = getStdMat('#cffafe', 0.12, 0.15, { emissive: '#22d3ee', emissiveIntensity: 1.25 });
+      addPart(root, new THREE.CylinderGeometry(0.14, 0.14, 0.56, 12), cryoTank, 0, 0.24, 0.05, Math.PI / 2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.28, 0.22, 0.46), steelMat, 0, 0.26, 0.46);
+      addPart(root, new THREE.CylinderGeometry(0.12, 0.09, 0.26, 8), frostCrystal, 0, 0.26, 0.8, Math.PI / 2, 0, 0, false);
+      addPart(root, new THREE.OctahedronGeometry(0.13, 0), frostCrystal, -0.14, 0.36, 0.52, 0.3, 0.4, 0, false);
+      addPart(root, new THREE.OctahedronGeometry(0.13, 0), frostCrystal, 0.14, 0.36, 0.52, -0.3, -0.4, 0, false);
+
+      const flameCone = new THREE.Group();
+      flameCone.position.set(0, 0.26, 0.96);
+      const iceMist = new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.72, depthWrite: false });
+      const iceCore = new THREE.MeshBasicMaterial({ color: '#ecfeff', transparent: true, opacity: 0.9, depthWrite: false });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.45, 6), iceMist);
+      cone.rotation.x = Math.PI / 2;
+      cone.position.z = 0.7;
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), iceCore);
+      flameCone.add(cone);
+      flameCone.add(shard);
+      flameCone.scale.setScalar(0.32);
+      root.add(flameCone);
+      return { root, flameCone };
+    }
+
+    case 'gravity_maul': {
+      // Lv. 18: Obsidian & indigo gravity maul with orbiting anti-gravity ring
+      const obsidianMat = getStdMat('#1e1b4b', 0.25, 0.78);
+      const gravCore = getStdMat('#818cf8', 0.1, 0.2, { emissive: '#6366f1', emissiveIntensity: 1.55 });
+      addPart(root, new THREE.CylinderGeometry(0.056, 0.064, 1.18, 10), darkGrip, 0, 0.46, 0.08, 0.2, 0, 0);
+      addPart(root, new THREE.BoxGeometry(0.38, 0.34, 0.62), obsidianMat, 0, 1.04, 0.24, 0.2, 0, 0);
+      addPart(root, new THREE.OctahedronGeometry(0.24, 0), gravCore, 0, 1.04, 0.24, 0.2, 0, 0, false);
+
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 1.04, 0.24);
+      const ringMat = new THREE.MeshBasicMaterial({ color: '#a5b4fc', transparent: true, opacity: 0.88, depthWrite: false });
+      addPart(rotor, new THREE.TorusGeometry(0.42, 0.032, 8, 20), ringMat, 0, 0, 0, Math.PI * 0.25, 0.3, 0, false);
+      addPart(rotor, new THREE.TorusGeometry(0.34, 0.024, 8, 18), ringMat, 0, 0, 0, -Math.PI * 0.3, 0, 0.4, false);
+      root.add(rotor);
+      return { root, rotor, glowBlade: rotor };
+    }
+
+    case 'emp_pulverizer': {
+      // Lv. 19: High-voltage copper/gold Tesla coil rotor mace
+      const copperMat = getStdMat('#d97706', 0.22, 0.88);
+      const voltMat = getStdMat('#38bdf8', 0.1, 0.1, { emissive: '#38bdf8', emissiveIntensity: 1.6 });
+      addPart(root, new THREE.CylinderGeometry(0.05, 0.06, 0.96, 10), darkGrip, 0, 0.38, 0.06, 0.18, 0, 0);
+      addPart(root, new THREE.CylinderGeometry(0.16, 0.14, 0.46, 12), copperMat, 0, 0.84, 0.16, 0.18, 0, 0);
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 0.92, 0.18);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        addPart(rotor, new THREE.CylinderGeometry(0.04, 0.04, 0.42, 8), brassMat, Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24, 0, 0, 0);
+        addPart(rotor, new THREE.SphereGeometry(0.075, 8, 8), voltMat, Math.cos(a) * 0.24, 0.22, Math.sin(a) * 0.24, 0, 0, 0, false);
+      }
+      addPart(rotor, new THREE.TorusGeometry(0.28, 0.025, 8, 18), voltMat, 0, 0.16, 0, Math.PI / 2, 0, 0, false);
+      root.add(rotor);
+      return { root, rotor };
+    }
+
+    case 'orbital_laser': {
+      // Lv. 20: Gold/ruby pocket orbital beam projector with rotating focusing prism & crimson-gold beam
+      const goldArmor = getStdMat('#f59e0b', 0.18, 0.88);
+      const rubyLens = getStdMat('#f43f5e', 0.1, 0.2, { emissive: '#e11d48', emissiveIntensity: 1.6 });
+      addPart(root, new THREE.BoxGeometry(0.36, 0.3, 0.68), darkIron, 0, 0.26, 0.18);
+      addPart(root, new THREE.BoxGeometry(0.4, 0.18, 0.46), goldArmor, 0, 0.3, 0.44);
+      addPart(root, new THREE.CylinderGeometry(0.16, 0.2, 0.42, 12), rubyLens, 0, 0.28, 0.78, Math.PI / 2, 0, 0, false);
+
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 0.28, 0.96);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        addPart(rotor, new THREE.BoxGeometry(0.06, 0.16, 0.18), goldArmor, Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0, 0, 0, a);
+      }
+      root.add(rotor);
+
+      const flameCone = new THREE.Group();
+      flameCone.position.set(0, 0.28, 1.06);
+      const beamOuter = new THREE.MeshBasicMaterial({ color: '#f43f5e', transparent: true, opacity: 0.76, depthWrite: false });
+      const beamCore = new THREE.MeshBasicMaterial({ color: '#fef08a', transparent: true, opacity: 0.95, depthWrite: false });
+      const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.08, 1.65, 10), beamOuter);
+      outer.rotation.x = Math.PI / 2;
+      outer.position.z = 0.8;
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.04, 1.7, 8), beamCore);
+      core.rotation.x = Math.PI / 2;
+      core.position.z = 0.82;
+      flameCone.add(outer);
+      flameCone.add(core);
+      flameCone.scale.setScalar(0.34);
+      root.add(flameCone);
+      return { root, rotor, flameCone };
     }
   }
 }

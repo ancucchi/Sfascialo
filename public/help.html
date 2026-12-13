@@ -1,0 +1,1039 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>Sfascialo — Help &amp; Guida Completa (v1.14)</title>
+    <style>
+      :root {
+        --bg: #f8f5f0;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+        --accent: #ea580c;
+        --amber-bg: #fffbeb;
+        --amber-border: #fcd34d;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(255, 252, 247, 0.96);
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(6px);
+      }
+      .topbar-inner {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 18px;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .nav-links a {
+        text-decoration: none;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+      }
+      .nav-links a:hover {
+        background: #fff;
+        border-color: var(--border);
+      }
+      .nav-links a.btn-back {
+        background: var(--accent);
+        color: #fff;
+      }
+      .nav-links a.btn-back:hover {
+        background: #c2410c;
+      }
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 28px 20px 56px;
+      }
+      section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 24px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 32px;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        margin: 0 0 14px;
+        font-size: 22px;
+        border-bottom: 2px solid #f1f5f9;
+        padding-bottom: 8px;
+      }
+      p { margin: 0 0 12px; color: #334155; }
+      ul { margin: 0; padding-left: 20px; }
+      li { margin-bottom: 8px; color: #334155; }
+      code {
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 5px;
+        padding: 1px 5px;
+        font-size: 0.9em;
+      }
+      pre {
+        background: #0f172a;
+        color: #f8fafc;
+        padding: 14px 16px;
+        border-radius: 10px;
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.65;
+      }
+      pre code {
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        padding: 0;
+        color: inherit;
+        font-size: inherit;
+      }
+      .shots-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+      }
+      .shot-card {
+        margin: 0;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        background: #f8fafc;
+      }
+      .shot-card img {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      .shot-card figcaption {
+        padding: 8px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #334155;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      th, td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+      }
+      th {
+        background: #f8fafc;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+      tr.row-sparkling {
+        background: #fffdf2;
+      }
+      .img-cell {
+        text-align: center;
+      }
+      .img-cell img {
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        display: inline-block;
+        background: #fff;
+      }
+      .weapon-name {
+        font-weight: 700;
+        color: var(--ink);
+        margin-bottom: 4px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .badge-base {
+        background: #f1f5f9;
+        color: #475569;
+      }
+      .badge-spark {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+      }
+      .badge-tier {
+        background: #ffedd5;
+        color: #9a3412;
+      }
+      .mono {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      footer {
+        text-align: center;
+        font-style: italic;
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 24px;
+      }
+      footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+      footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="./">
+          <img src="./favicon.svg" alt="" width="26" height="26" />
+          <span>Sfascialo · Help (v1.14)</span>
+        </a>
+        <nav class="nav-links" aria-label="Sezioni guida">
+          <a href="#novita">Novità</a>
+          <a href="#anteprime">Screenshot</a>
+          <a href="#armi">40 Armi</a>
+          <a href="#personaggi">Personaggi</a>
+          <a href="#controlli">Controlli</a>
+          <a href="#iis">Hosting IIS</a>
+          <a class="btn-back" href="./">Vai al Gioco</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <h1>Sfascialo</h1>
+        <p>
+          <strong>Sfascialo</strong> è un videogioco 3D casual e rilassante in stile <em>cozy smasher</em>
+          (ispirato a Katamari Damacy), pensato per offrire puro divertimento senza stress: nessun timer,
+          nessun nemico letale, nessun game over e nessuna penalità. Esplori liberamente un grande edificio
+          aziendale che si espande all'infinito e distruggi oggetti, muri e personaggi al tuo ritmo.
+        </p>
+      </section>
+
+      <section id="novita">
+        <h2>Nuove Funzionalità (v1.14)</h2>
+        <ul>
+          <li><strong>40 Armi Animate Sempre più Caotiche (20 Tipi × 2 Fasce, Lv. 1–40+)</strong>: I primi 20 livelli sbloccano 20 armi 3D uniche (dal <em>Martello da Carpentiere</em> fino a <em>Martello Sonico Risonante</em>, <em>Ariete Idraulico</em>, <em>Katana Vibro-Neon</em>, <em>Cannone al Plasma</em>, <em>Disgregatore Criogenico</em>, <em>Maglio Gravitazionale</em>, <em>Polverizzatore EMP</em> e <em>Laser Orbitale Tascabile</em>). Dal <strong>Livello 21 al 40</strong> il ciclo riparte dalla prima arma in versione <strong>Sfavillante</strong> (<strong>+50% più grande</strong>, aura dorata e scintille animate, potenza e onde d'urto scalate al livello).</li>
+          <li><strong>Pulsante <code>HELP</code> nella Schermata Iniziale</strong>: Accanto a <code>Continua</code>, <code>Nuova Partita</code> e <code>Inizia a Giocare</code> è sempre disponibile il pulsante <strong><code>HELP</code></strong>, che apre in una nuova scheda questa guida completa offline.</li>
+          <li><strong>Comandi di Rotazione e Spostamento Unificati</strong>: In tutte e tre le visuali (<code>3ª Persona</code>, <code>1ª Persona</code>, <code>Dall'Alto</code>), <strong><code>A</code> / <code>←</code></strong> e <strong><code>D</code> / <code>→</code></strong> ruotano sempre la visuale a sinistra/destra, <strong><code>Q</code> / <code>E</code></strong> eseguono sempre lo spostamento laterale (strafe) e <strong><code>W</code> / <code>S</code> / <code>↑</code> / <code>↓</code></strong> muovono avanti e indietro.</li>
+          <li><strong>Ripresa Partita Stabile &amp; Muri Perimetrali Protetti</strong>: Alla ripresa di una partita salvata, la mappa procedurale viene ricostruita esattamente lungo l'ordine delle stanze esplorate (con verifica automatica della posizione valida del giocatore), e i muri perimetrali esterni non sono più sfondabili per mantenere sempre il giocatore all'interno dell'edificio.</li>
+          <li><strong>3 Visuali di Gioco (<code>3ª Persona</code> → <code>1ª Persona</code> → <code>Dall'Alto</code>)</strong>: Premi <code>-</code> oppure clicca il pulsante vista in alto a destra per alternare tra la visuale in <strong>Terza Persona</strong> ravvicinata, la <strong>Prima Persona</strong> (con arma animata in mano) e la <strong>Visuale Dall'Alto</strong> panoramica.</li>
+          <li><strong>Indicatore Modalità Video Rilevata</strong>: Nell'angolo in alto a sinistra viene mostrata in tempo reale la modalità di rendering rilevata dal browser (<code>WebGL 2</code>, <code>WebGL</code>, <code>WebGL 2 (Software)</code> oppure <code>Software 3D (Canvas 2D)</code>).</li>
+          <li><strong>Motore 3D Software Completo senza WebGL</strong>: Anche su browser o postazioni aziendali con accelerazione GPU/WebGL disattivata, tutti i modelli 3D originali (mobili, piante, muri, personaggi, NPC e armi animate) vengono renderizzati in 3D in tutte e tre le visuali.</li>
+          <li><strong>Rilevamento Mobile con Controlli "Premi e Sposta"</strong>: Su smartphone e tablet (touchscreen) la navigazione passa automaticamente alla modalità <strong>Premi e Sposta</strong> con joystick virtuale dinamico al tocco, rotazione telecamera dedicata, tasti rapidi per zoom/visuale e pulsante diretto <em>Scatta &amp; Distruggi</em>.</li>
+          <li><strong>Muri Interni Parzialmente Distruttibili</strong>: I muri divisori interni tra stanze e sezioni adiacenti hanno resistenza (HP) variabile per zona (Tier 3–8): colpendoli con potenza sufficiente è possibile crepare e sfondare varchi diretti tra stanze, mentre il perimetro esterno dell'edificio resta protetto.</li>
+          <li><strong>6 Personaggi Mobili Eliminabili (Lv. 2–30) e Fanfara Procedurale</strong>: Oltre a <em>Stagista Sprint</em> (Lv. 2), <em>Consulente IT</em> (Lv. 4) e <em>Dirigente VIP</em> (Lv. 7), nelle stanze intermedie e avanzate compaiono tre nuovi bersagli di fascia alta: <strong>Direttore Generale</strong> (Lv. 12), <strong>Magnate Cyber-Tech</strong> (Lv. 20) e <strong>Presidente Galattico</strong> (Lv. 30). Alla distruzione di ciascun personaggio viene riprodotta una fanfara celebrativa (<em>"tarattatataaaa"</em>) sintetizzata via <strong>Web Audio API</strong>.</li>
+          <li><strong>Contatore Totale e Modale Riepilogativa</strong>: Nell'angolo in alto a destra è sempre visibile il badge cliccabile con il totale generale di oggetti, personaggi e muri distrutti. Cliccandolo si apre il riepilogo dettagliato suddiviso per <strong>livello (Tier)</strong> e per <strong>tipologia</strong>.</li>
+          <li><strong>Mappa Responsive ad Ampio Zoom</strong>: La mappa esplorabile (<code>G</code>) adatta automaticamente scala e proporzioni alle dimensioni reali della finestra (<code>window.innerWidth</code> / <code>window.innerHeight</code>) ed estende il range di zoom da panoramica ampia (<code>8%</code>) fino al massimo dettaglio (<code>500%</code>).</li>
+        </ul>
+      </section>
+
+      <section id="anteprime">
+        <h2>Anteprime (Screenshot)</h2>
+        <div class="shots-grid">
+          
+      <figure class="shot-card">
+        <img src="./screenshots/standard-gameplay.png" alt="Visuale Terza Persona e Muri Distruttibili" loading="lazy" />
+        <figcaption>Visuale Terza Persona e Muri Distruttibili</figcaption>
+      </figure>
+
+      <figure class="shot-card">
+        <img src="./screenshots/first-person.png" alt="Visuale Prima Persona con Arma 3D" loading="lazy" />
+        <figcaption>Visuale Prima Persona con Arma 3D</figcaption>
+      </figure>
+
+      <figure class="shot-card">
+        <img src="./screenshots/top-down.png" alt="Visuale Dall'Alto" loading="lazy" />
+        <figcaption>Visuale Dall'Alto</figcaption>
+      </figure>
+
+      <figure class="shot-card">
+        <img src="./screenshots/stats-modal.png" alt="Contatore Dettagli" loading="lazy" />
+        <figcaption>Contatore Dettagli</figcaption>
+      </figure>
+
+      <figure class="shot-card">
+        <img src="./screenshots/map-overview.png" alt="Mappa Edificio Estesa" loading="lazy" />
+        <figcaption>Mappa Edificio Estesa</figcaption>
+      </figure>
+        </div>
+      </section>
+
+      <section id="armi">
+        <h2>Livelli e Armi Connesse (Lv. 1–40)</h2>
+        <p>
+          Ogni livello sblocca un'arma dedicata. Dal <strong>Livello 21 al 40</strong> le 20 armi ripartono dall'inizio in
+          versione <strong>Sfavillante</strong> (dimensioni <strong>+50%</strong>, scintille e aura dorata, potenza e danno
+          incrementati per livello). Oltre il Livello 40 la progressione continua all'infinito mantenendo la potenza crescente.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Livello</th>
+                <th>Titolo</th>
+                <th>XP Richiesti</th>
+                <th>Arma Connessa</th>
+                <th>Danno (Base / Scatto)</th>
+                <th style="text-align:center;">Foto Arma</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+      <tr class="">
+        <td class="mono"><strong>Lv. 1</strong></td>
+        <td>Principiante</td>
+        <td class="mono">0 XP</td>
+        <td>
+          <div class="weapon-name">Martello da Carpentiere</div>
+          <div><span class="badge badge-base">Base · Chaos 1.00×</span></div>
+        </td>
+        <td class="mono">105 / 194 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-01.png" alt="Martello da Carpentiere" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 2</strong></td>
+        <td>Apprendista</td>
+        <td class="mono">260 XP</td>
+        <td>
+          <div class="weapon-name">Piede di Porco Pesante</div>
+          <div><span class="badge badge-base">Base · Chaos 1.18×</span></div>
+        </td>
+        <td class="mono">135 / 250 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-02.png" alt="Piede di Porco Pesante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 3</strong></td>
+        <td>Impiegato</td>
+        <td class="mono">720 XP</td>
+        <td>
+          <div class="weapon-name">Mazza da Demolizione</div>
+          <div><span class="badge badge-base">Base · Chaos 1.40×</span></div>
+        </td>
+        <td class="mono">165 / 305 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-03.png" alt="Mazza da Demolizione" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 4</strong></td>
+        <td>Caporeparto</td>
+        <td class="mono">1500 XP</td>
+        <td>
+          <div class="weapon-name">Ascia da Pompiere Doppia</div>
+          <div><span class="badge badge-base">Base · Chaos 1.55×</span></div>
+        </td>
+        <td class="mono">195 / 361 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-04.png" alt="Ascia da Pompiere Doppia" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 5</strong></td>
+        <td>Manager</td>
+        <td class="mono">2600 XP</td>
+        <td>
+          <div class="weapon-name">Motosega Gigante</div>
+          <div><span class="badge badge-base">Base · Chaos 1.75×</span></div>
+        </td>
+        <td class="mono">225 / 416 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-05.png" alt="Motosega Gigante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 6</strong></td>
+        <td>Direttore</td>
+        <td class="mono">4100 XP</td>
+        <td>
+          <div class="weapon-name">Martello Pneumaticone</div>
+          <div><span class="badge badge-base">Base · Chaos 1.90×</span></div>
+        </td>
+        <td class="mono">255 / 472 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-06.png" alt="Martello Pneumaticone" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 7</strong></td>
+        <td>Vicepresidente</td>
+        <td class="mono">6000 XP</td>
+        <td>
+          <div class="weapon-name">Lanciafiamme Devastante</div>
+          <div><span class="badge badge-base">Base · Chaos 2.15×</span></div>
+        </td>
+        <td class="mono">285 / 527 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-07.png" alt="Lanciafiamme Devastante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 8</strong></td>
+        <td>CEO</td>
+        <td class="mono">8500 XP</td>
+        <td>
+          <div class="weapon-name">Sega Circolare Turbo</div>
+          <div><span class="badge badge-base">Base · Chaos 2.30×</span></div>
+        </td>
+        <td class="mono">315 / 583 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-08.png" alt="Sega Circolare Turbo" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 9</strong></td>
+        <td>Magnate</td>
+        <td class="mono">11.800 XP</td>
+        <td>
+          <div class="weapon-name">Trivella Sfondamuri</div>
+          <div><span class="badge badge-base">Base · Chaos 2.50×</span></div>
+        </td>
+        <td class="mono">345 / 638 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-09.png" alt="Trivella Sfondamuri" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 10</strong></td>
+        <td>Colosso</td>
+        <td class="mono">16.000 XP</td>
+        <td>
+          <div class="weapon-name">Lanciarazzi Aziendale</div>
+          <div><span class="badge badge-base">Base · Chaos 2.75×</span></div>
+        </td>
+        <td class="mono">375 / 694 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-10.png" alt="Lanciarazzi Aziendale" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 11</strong></td>
+        <td>Titano Aziendale</td>
+        <td class="mono">21.500 XP</td>
+        <td>
+          <div class="weapon-name">Spada Laser Iper-Ruggente</div>
+          <div><span class="badge badge-base">Base · Chaos 2.95×</span></div>
+        </td>
+        <td class="mono">405 / 749 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-11.png" alt="Spada Laser Iper-Ruggente" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 12</strong></td>
+        <td>Leggenda Aziendale</td>
+        <td class="mono">28.000 XP</td>
+        <td>
+          <div class="weapon-name">Maglio Sismico Cosmico</div>
+          <div><span class="badge badge-base">Base · Chaos 3.25×</span></div>
+        </td>
+        <td class="mono">435 / 805 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-12.png" alt="Maglio Sismico Cosmico" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 13</strong></td>
+        <td>Campione Sonico</td>
+        <td class="mono">35.500 XP</td>
+        <td>
+          <div class="weapon-name">Martello Sonico Risonante</div>
+          <div><span class="badge badge-base">Base · Chaos 3.40×</span></div>
+        </td>
+        <td class="mono">465 / 860 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-13.png" alt="Martello Sonico Risonante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 14</strong></td>
+        <td>Sfonda-Reparti</td>
+        <td class="mono">43.000 XP</td>
+        <td>
+          <div class="weapon-name">Ariete Idraulico Sfondatutto</div>
+          <div><span class="badge badge-base">Base · Chaos 3.55×</span></div>
+        </td>
+        <td class="mono">495 / 916 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-14.png" alt="Ariete Idraulico Sfondatutto" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 15</strong></td>
+        <td>Maestro Vibro</td>
+        <td class="mono">51.000 XP</td>
+        <td>
+          <div class="weapon-name">Katana Vibro-Neon</div>
+          <div><span class="badge badge-base">Base · Chaos 3.70×</span></div>
+        </td>
+        <td class="mono">525 / 971 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-15.png" alt="Katana Vibro-Neon" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 16</strong></td>
+        <td>Dominatore al Plasma</td>
+        <td class="mono">59.500 XP</td>
+        <td>
+          <div class="weapon-name">Cannone al Plasma Aziendale</div>
+          <div><span class="badge badge-base">Base · Chaos 3.85×</span></div>
+        </td>
+        <td class="mono">555 / 1027 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-16.png" alt="Cannone al Plasma Aziendale" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 17</strong></td>
+        <td>Signore del Gelo</td>
+        <td class="mono">68.500 XP</td>
+        <td>
+          <div class="weapon-name">Disgregatore Criogenico</div>
+          <div><span class="badge badge-base">Base · Chaos 4.00×</span></div>
+        </td>
+        <td class="mono">585 / 1082 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-17.png" alt="Disgregatore Criogenico" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 18</strong></td>
+        <td>Arciduca Gravitazionale</td>
+        <td class="mono">78.000 XP</td>
+        <td>
+          <div class="weapon-name">Maglio Gravitazionale</div>
+          <div><span class="badge badge-base">Base · Chaos 4.15×</span></div>
+        </td>
+        <td class="mono">615 / 1138 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-18.png" alt="Maglio Gravitazionale" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 19</strong></td>
+        <td>Imperatore EMP</td>
+        <td class="mono">88.000 XP</td>
+        <td>
+          <div class="weapon-name">Polverizzatore EMP</div>
+          <div><span class="badge badge-base">Base · Chaos 4.30×</span></div>
+        </td>
+        <td class="mono">645 / 1193 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-19.png" alt="Polverizzatore EMP" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="">
+        <td class="mono"><strong>Lv. 20</strong></td>
+        <td>Supremo Orbitale</td>
+        <td class="mono">98.500 XP</td>
+        <td>
+          <div class="weapon-name">Laser Orbitale Tascabile</div>
+          <div><span class="badge badge-base">Base · Chaos 4.45×</span></div>
+        </td>
+        <td class="mono">675 / 1249 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-20.png" alt="Laser Orbitale Tascabile" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 21</strong></td>
+        <td>Sfavillante I</td>
+        <td class="mono">109.500 XP</td>
+        <td>
+          <div class="weapon-name">Martello da Carpentiere Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 4.65×</span></div>
+        </td>
+        <td class="mono">721 / 1334 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-21.png" alt="Martello da Carpentiere Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 22</strong></td>
+        <td>Sfavillante II</td>
+        <td class="mono">121.000 XP</td>
+        <td>
+          <div class="weapon-name">Piede di Porco Pesante Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 4.81×</span></div>
+        </td>
+        <td class="mono">767 / 1419 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-22.png" alt="Piede di Porco Pesante Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 23</strong></td>
+        <td>Sfavillante III</td>
+        <td class="mono">133.000 XP</td>
+        <td>
+          <div class="weapon-name">Mazza da Demolizione Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 4.97×</span></div>
+        </td>
+        <td class="mono">813 / 1504 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-23.png" alt="Mazza da Demolizione Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 24</strong></td>
+        <td>Sfavillante IV</td>
+        <td class="mono">145.500 XP</td>
+        <td>
+          <div class="weapon-name">Ascia da Pompiere Doppia Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 5.13×</span></div>
+        </td>
+        <td class="mono">859 / 1589 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-24.png" alt="Ascia da Pompiere Doppia Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 25</strong></td>
+        <td>Sfavillante V</td>
+        <td class="mono">158.500 XP</td>
+        <td>
+          <div class="weapon-name">Motosega Gigante Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 5.29×</span></div>
+        </td>
+        <td class="mono">905 / 1674 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-25.png" alt="Motosega Gigante Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 26</strong></td>
+        <td>Astro Demolitore</td>
+        <td class="mono">172.000 XP</td>
+        <td>
+          <div class="weapon-name">Martello Pneumaticone Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 5.45×</span></div>
+        </td>
+        <td class="mono">951 / 1759 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-26.png" alt="Martello Pneumaticone Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 27</strong></td>
+        <td>Supernova Aziendale</td>
+        <td class="mono">186.000 XP</td>
+        <td>
+          <div class="weapon-name">Lanciafiamme Devastante Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 5.61×</span></div>
+        </td>
+        <td class="mono">997 / 1844 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-27.png" alt="Lanciafiamme Devastante Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 28</strong></td>
+        <td>Flagello Dorato</td>
+        <td class="mono">200.500 XP</td>
+        <td>
+          <div class="weapon-name">Sega Circolare Turbo Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 5.77×</span></div>
+        </td>
+        <td class="mono">1043 / 1930 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-28.png" alt="Sega Circolare Turbo Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 29</strong></td>
+        <td>Cometa Sfondamuri</td>
+        <td class="mono">215.500 XP</td>
+        <td>
+          <div class="weapon-name">Trivella Sfondamuri Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 5.93×</span></div>
+        </td>
+        <td class="mono">1089 / 2015 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-29.png" alt="Trivella Sfondamuri Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 30</strong></td>
+        <td>Sovrano Sfavillante</td>
+        <td class="mono">231.000 XP</td>
+        <td>
+          <div class="weapon-name">Lanciarazzi Aziendale Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 6.09×</span></div>
+        </td>
+        <td class="mono">1135 / 2100 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-30.png" alt="Lanciarazzi Aziendale Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 31</strong></td>
+        <td>Avatar Turbolento</td>
+        <td class="mono">247.000 XP</td>
+        <td>
+          <div class="weapon-name">Spada Laser Iper-Ruggente Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 6.25×</span></div>
+        </td>
+        <td class="mono">1181 / 2185 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-31.png" alt="Spada Laser Iper-Ruggente Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 32</strong></td>
+        <td>Furia Prismatica</td>
+        <td class="mono">263.500 XP</td>
+        <td>
+          <div class="weapon-name">Maglio Sismico Cosmico Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 6.41×</span></div>
+        </td>
+        <td class="mono">1227 / 2270 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-32.png" alt="Maglio Sismico Cosmico Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 33</strong></td>
+        <td>Tempesta Diamante</td>
+        <td class="mono">280.500 XP</td>
+        <td>
+          <div class="weapon-name">Martello Sonico Risonante Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 6.57×</span></div>
+        </td>
+        <td class="mono">1273 / 2355 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-33.png" alt="Martello Sonico Risonante Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 34</strong></td>
+        <td>Incudine Celestiale</td>
+        <td class="mono">298.000 XP</td>
+        <td>
+          <div class="weapon-name">Ariete Idraulico Sfondatutto Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 6.73×</span></div>
+        </td>
+        <td class="mono">1319 / 2440 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-34.png" alt="Ariete Idraulico Sfondatutto Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 35</strong></td>
+        <td>Vortice Solare</td>
+        <td class="mono">316.000 XP</td>
+        <td>
+          <div class="weapon-name">Katana Vibro-Neon Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 6.89×</span></div>
+        </td>
+        <td class="mono">1365 / 2525 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-35.png" alt="Katana Vibro-Neon Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 36</strong></td>
+        <td>Meteora Scintillante</td>
+        <td class="mono">334.500 XP</td>
+        <td>
+          <div class="weapon-name">Cannone al Plasma Aziendale Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 7.05×</span></div>
+        </td>
+        <td class="mono">1411 / 2610 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-36.png" alt="Cannone al Plasma Aziendale Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 37</strong></td>
+        <td>Cataclisma Glaciale</td>
+        <td class="mono">353.500 XP</td>
+        <td>
+          <div class="weapon-name">Disgregatore Criogenico Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 7.21×</span></div>
+        </td>
+        <td class="mono">1457 / 2695 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-37.png" alt="Disgregatore Criogenico Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 38</strong></td>
+        <td>Singolarità d’Oro</td>
+        <td class="mono">373.000 XP</td>
+        <td>
+          <div class="weapon-name">Maglio Gravitazionale Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 7.37×</span></div>
+        </td>
+        <td class="mono">1503 / 2781 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-38.png" alt="Maglio Gravitazionale Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 39</strong></td>
+        <td>Dio del Tuono EMP</td>
+        <td class="mono">393.000 XP</td>
+        <td>
+          <div class="weapon-name">Polverizzatore EMP Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 7.53×</span></div>
+        </td>
+        <td class="mono">1549 / 2866 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-39.png" alt="Polverizzatore EMP Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+
+      <tr class="row-sparkling">
+        <td class="mono"><strong>Lv. 40</strong></td>
+        <td>Leggenda Infinita</td>
+        <td class="mono">413.500 XP</td>
+        <td>
+          <div class="weapon-name">Laser Orbitale Tascabile Sfavillante</div>
+          <div><span class="badge badge-spark">★ Sfavillante +50% · Chaos 7.69×</span></div>
+        </td>
+        <td class="mono">1595 / 2951 scatto</td>
+        <td class="img-cell">
+          <img src="./screenshots/weapons/weapon-40.png" alt="Laser Orbitale Tascabile Sfavillante" width="112" height="84" loading="lazy" />
+        </td>
+      </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="personaggi">
+        <h2>Personaggi Mobili Eliminabili</h2>
+        <p>
+          Nelle stanze dell'edificio si muovono sei tipologie di personaggi aziendali (con difficoltà crescente man mano che ci si spinge nelle zone più profonde). Per colpirli ed eliminarli è necessario
+          aver raggiunto almeno il <strong>livello indicato</strong>:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:center;">Foto</th>
+                <th>Personaggio</th>
+                <th>Livello Necessario</th>
+                <th>Resistenza (HP)</th>
+                <th>Ricompensa</th>
+                <th>Descrizione</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+      <tr>
+        <td class="img-cell">
+          <img src="./screenshots/npcs/stagista-sprint.png" alt="Stagista Sprint" width="108" height="81" loading="lazy" />
+        </td>
+        <td><strong>Stagista Sprint</strong></td>
+        <td><span class="badge badge-tier">Livello 2</span></td>
+        <td class="mono">75 HP</td>
+        <td class="mono">+75 XP</td>
+        <td>Veloce, completo azzurro, cappellino giallo e block-notes.</td>
+      </tr>
+
+      <tr>
+        <td class="img-cell">
+          <img src="./screenshots/npcs/consulente-it.png" alt="Consulente IT" width="108" height="81" loading="lazy" />
+        </td>
+        <td><strong>Consulente IT</strong></td>
+        <td><span class="badge badge-tier">Livello 4</span></td>
+        <td class="mono">175 HP</td>
+        <td class="mono">+165 XP</td>
+        <td>Completo viola con visore tech verde acqua e spalline rinforzate.</td>
+      </tr>
+
+      <tr>
+        <td class="img-cell">
+          <img src="./screenshots/npcs/dirigente-vip.png" alt="Dirigente VIP" width="108" height="81" loading="lazy" />
+        </td>
+        <td><strong>Dirigente VIP</strong></td>
+        <td><span class="badge badge-tier">Livello 7</span></td>
+        <td class="mono">380 HP</td>
+        <td class="mono">+380 XP</td>
+        <td>Giacca rossa, corona dorata, spallacci d’oro e alta resistenza.</td>
+      </tr>
+
+      <tr>
+        <td class="img-cell">
+          <img src="./screenshots/npcs/direttore-generale.png" alt="Direttore Generale" width="108" height="81" loading="lazy" />
+        </td>
+        <td><strong>Direttore Generale</strong></td>
+        <td><span class="badge badge-tier">Livello 12</span></td>
+        <td class="mono">750 HP</td>
+        <td class="mono">+900 XP</td>
+        <td>Completo blu notte con doppia fascia dorata, medaglione e valigetta blindata.</td>
+      </tr>
+
+      <tr>
+        <td class="img-cell">
+          <img src="./screenshots/npcs/magnate-cyber-tech.png" alt="Magnate Cyber-Tech" width="108" height="81" loading="lazy" />
+        </td>
+        <td><strong>Magnate Cyber-Tech</strong></td>
+        <td><span class="badge badge-tier">Livello 20</span></td>
+        <td class="mono">1400 HP</td>
+        <td class="mono">+1950 XP</td>
+        <td>Armatura indigo neon con visore olografico ciano, reattore sul petto e spallacci tech.</td>
+      </tr>
+
+      <tr>
+        <td class="img-cell">
+          <img src="./screenshots/npcs/presidente-galattico.png" alt="Presidente Galattico" width="108" height="81" loading="lazy" />
+        </td>
+        <td><strong>Presidente Galattico</strong></td>
+        <td><span class="badge badge-tier">Livello 30</span></td>
+        <td class="mono">2500 HP</td>
+        <td class="mono">+4000 XP</td>
+        <td>Abito imperiale bianco e platino con corona stellare, mantello e anello dorato.</td>
+      </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="controlli">
+        <h2>Controlli</h2>
+        <ul>
+          <li><strong>Tastiera (Terza Persona, Prima Persona e Dall'Alto)</strong>:
+            <ul>
+              <li><strong>W / S o ↑ / ↓</strong>: Muovi avanti e indietro rispetto all'orientamento della visuale.</li>
+              <li><strong>A / ← e D / →</strong>: Ruota la visuale rispettivamente a sinistra e a destra (supportato anche trascinando col mouse o con la rotella).</li>
+              <li><strong>Q / E</strong>: Spostamento laterale (strafe) rispettivamente a sinistra e a destra.</li>
+            </ul>
+          </li>
+          <li><strong>Dispositivi Mobili (Touchscreen)</strong>:
+            <ul>
+              <li><strong>Premi e sposta sullo schermo</strong>: Tocca e trascina in qualsiasi direzione per spostare il personaggio (o avanzare/ruotare in prima persona).</li>
+              <li><strong>Secondo dito o pulsanti <code>⟲</code> / <code>⟳</code></strong>: Ruota la telecamera intorno alla scena.</li>
+              <li><strong>Tocca / Pulsante <em>Scatta &amp; Distruggi</em></strong>: Esegui l'attacco con l'arma equipaggiata; usa il pulsante vista (<code>3ª Persona</code> / <code>1ª Persona</code> / <code>Dall'Alto</code>) e <strong><code>Zoom +/-</code></strong> dall'HUD per cambiare visuale e inquadratura.</li>
+            </ul>
+          </li>
+          <li><strong><code>,</code> (Virgola) / <code>.</code> (Punto)</strong>: Riduci (zoom out) o aumenta (zoom in) lo zoom della vista di gioco.</li>
+          <li><strong><code>-</code> (Meno)</strong>: Cicla dinamicamente tra <strong>Terza Persona</strong> → <strong>Prima Persona</strong> → <strong>Dall'Alto</strong>.</li>
+          <li><strong>Spazio / Click sinistro</strong>: Scatta e colpisci con l'arma equipaggiata; nella visuale standard cliccare su un punto orienta lo scatto verso il cursore.</li>
+          <li><strong>G</strong>: Apri o chiudi la mappa dinamica delle zone esplorate.</li>
+          <li><strong>Click sul contatore in alto a destra</strong>: Apri o chiudi il riepilogo per livello e tipologia degli elementi distrutti.</li>
+          <li><strong>M</strong>: Attiva o disattiva la musica di sottofondo lo-fi.</li>
+          <li><strong>Esc / P</strong>: Metti in pausa il gioco o chiudi le modali aperte.</li>
+        </ul>
+      </section>
+
+      <section id="iis">
+        <h2>Requisiti di Hosting (IIS Windows 11 Offline / HTTP / Sotto-percorsi)</h2>
+        <p>
+          L'applicazione è progettata per funzionare in una <strong>rete locale completamente isolata su Windows 11 con IIS e
+          protocollo HTTP puro (senza HTTPS)</strong> anche quando pubblicata in <strong>sotto-percorsi o applicazioni annidate</strong>
+          (ad esempio <code>http://server/webapp/sfascialo/</code>):
+        </p>
+        <ul>
+          <li><strong>Percorsi relativi puri (<code>base: './'</code>)</strong>: Tutti i chunk JavaScript/CSS (<code>./assets/...</code>), la pagina guida <code>./help.html</code> e le immagini (<code>./screenshots/...</code>) vengono risolti relativamente alla cartella corrente, senza mai riferirsi alla root <code>/</code>.</li>
+          <li><strong>Gestione automatica dello slash finale &amp; <code>web.config</code> IIS</strong>: L'entry <code>index.html</code> normalizza automaticamente eventuali accessi senza slash finale (<code>/webapp/sfascialo</code> → <code>/webapp/sfascialo/</code>), collega la favicon relativa <code>./favicon.svg</code> inclusa nel build e nella cartella <code>dist/</code> viene copiato un file <code>web.config</code> compatibile con IIS standard (senza moduli aggiuntivi obbligatori).</li>
+          <li><strong>Zero dipendenze esterne</strong>: Nessun CDN, Google Fonts o risorsa remota; font di sistema locali, icone SVG inline e bundle statico suddiviso in chunk (<code>three-vendor</code> / <code>react-vendor</code>).</li>
+          <li><strong>Compatibilità HTTP puro (No Secure Context)</strong>: Non utilizza Service Worker, <code>crypto.subtle</code> né Pointer Lock bloccante; la rotazione in prima persona supporta pienamente trascinamento del mouse e tastiera.</li>
+          <li><strong>Audio Web API sbloccato su input</strong>: <code>AudioContext</code> viene inizializzato e riattivato al primo click o pressione di un tasto per funzionare in modo fluido via HTTP.</li>
+          <li><strong>Distribuzione su IIS</strong>: Esegui <code>npm run build</code> e pubblica il contenuto della cartella <code>dist/</code> nella directory virtuale o applicazione desiderata (es. <code>webapp/sfascialo</code>).</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Sviluppo e Test Locali</h2>
+        <pre><code>npm install
+npm run dev
+npm run build
+npx tsx --test src/game/rules.test.ts</code></pre>
+      </section>
+
+      <footer>
+        <a href="https://github.com/ancucchi/Sfascialo" target="_blank" rel="noopener noreferrer">Github</a>
+        Versione 1.14 Rilasciata il 13 dicembre 2026 - Made by Ancucchi
+      </footer>
+    </main>
+  </body>
+</html>

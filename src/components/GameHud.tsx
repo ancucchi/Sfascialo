@@ -62,21 +62,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   onPause,
   onDashClick,
 }) => {
-  const tierColors = [
-    'bg-orange-500',
-    'bg-sky-500',
-    'bg-emerald-500',
-    'bg-violet-500',
-    'bg-amber-500',
-    'bg-pink-500',
-    'bg-indigo-500',
-    'bg-red-500',
-    'bg-teal-500',
-    'bg-amber-600',
-    'bg-purple-600',
-    'bg-rose-600',
-  ];
-  const barColor = tierColors[Math.min(tierColors.length - 1, hud.powerLevel - 1)];
+  const barStyle = {
+    width: `${Math.round(hud.levelProgress * 100)}%`,
+    backgroundColor: hud.isWeaponSparkling ? '#f59e0b' : hud.weaponAccentColor,
+  };
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none">
@@ -150,8 +139,8 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           <div className="mt-1.5 sm:mt-2 h-2 w-full rounded-full bg-slate-200 overflow-hidden">
             <div
-              className={`h-full transition-all duration-200 ${barColor}`}
-              style={{ width: `${Math.round(hud.levelProgress * 100)}%` }}
+              className="h-full transition-all duration-200"
+              style={barStyle}
             />
           </div>
 
@@ -181,8 +170,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.weaponName}
               </span>
             </div>
-            <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
-              Arma Lv.{Math.min(12, hud.powerLevel)}
+            <span
+              className={`hidden sm:inline text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                hud.isWeaponSparkling
+                  ? 'text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded'
+                  : 'text-slate-500'
+              }`}
+            >
+              {hud.isWeaponSparkling ? '★ ' : ''}Arma Lv.{Math.min(40, hud.powerLevel)}
             </span>
           </div>
 

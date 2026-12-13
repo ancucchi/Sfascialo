@@ -462,19 +462,114 @@ export class CozyAudioEngine {
         osc2.stop(now + 0.28);
         break;
       }
-      case 'seismic_maul': {
+      case 'seismic_maul':
+      case 'gravity_maul': {
         const osc = this.ctx.createOscillator();
         const env = this.ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(130, now);
-        osc.frequency.exponentialRampToValueAtTime(34, now + 0.36);
+        osc.frequency.setValueAtTime(weaponId === 'gravity_maul' ? 155 : 130, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.38);
         env.gain.setValueAtTime(0.32, now);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
         osc.connect(env);
         env.connect(this.sfxGain);
         osc.start(now);
-        osc.stop(now + 0.4);
+        osc.stop(now + 0.42);
         this.playNoiseBurst(now, 0.24, 900, 'bandpass', 0.22);
+        break;
+      }
+      case 'sonic_hammer': {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.28);
+        env.gain.setValueAtTime(0.24, now);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+        osc.connect(env);
+        env.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.32);
+        this.playNoiseBurst(now, 0.14, 1800, 'bandpass', 0.16);
+        break;
+      }
+      case 'hydraulic_ram': {
+        this.playNoiseBurst(now, 0.14, 1100, 'bandpass', 0.22);
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(125, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+        env.gain.setValueAtTime(0.2, now);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        osc.connect(env);
+        env.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.26);
+        break;
+      }
+      case 'vibro_katana': {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(780, now);
+        osc.frequency.exponentialRampToValueAtTime(1480, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+        env.gain.setValueAtTime(0.18, now);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        osc.connect(env);
+        env.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.26);
+        break;
+      }
+      case 'plasma_cannon':
+      case 'orbital_laser': {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(weaponId === 'orbital_laser' ? 920 : 480, now);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.32);
+        env.gain.setValueAtTime(0.2, now);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+        osc.connect(env);
+        env.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.36);
+        this.playNoiseBurst(now, 0.24, 1400, 'highpass', 0.14);
+        break;
+      }
+      case 'cryo_disruptor': {
+        this.playNoiseBurst(now, 0.3, 2800, 'highpass', 0.18);
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1320, now);
+        osc.frequency.exponentialRampToValueAtTime(540, now + 0.26);
+        env.gain.setValueAtTime(0.14, now);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        osc.connect(env);
+        env.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.3);
+        break;
+      }
+      case 'emp_pulverizer': {
+        for (let i = 0; i < 2; i++) {
+          const t = now + i * 0.08;
+          const osc = this.ctx.createOscillator();
+          const env = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(520 - i * 110, t);
+          osc.frequency.exponentialRampToValueAtTime(140, t + 0.12);
+          env.gain.setValueAtTime(0.16, t);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+          osc.connect(env);
+          env.connect(this.sfxGain);
+          osc.start(t);
+          osc.stop(t + 0.15);
+        }
+        this.playNoiseBurst(now, 0.22, 1600, 'bandpass', 0.18);
         break;
       }
     }
@@ -524,7 +619,18 @@ export class CozyAudioEngine {
     this.initOnGesture();
     if (!this.ctx || !this.sfxGain || this.sfxMuted) return;
     const now = this.ctx.currentTime;
-    const shift = tier >= 7 ? 1.122 : tier >= 4 ? 1.059 : 1.0; // Subtle pitch prestige by NPC difficulty
+    const shift =
+      tier >= 30
+        ? 1.335
+        : tier >= 20
+          ? 1.26
+          : tier >= 12
+            ? 1.189
+            : tier >= 7
+              ? 1.122
+              : tier >= 4
+                ? 1.059
+                : 1.0; // Subtle pitch prestige by NPC difficulty
 
     // "Ta-ra-ta-ta-taaaa!" fanfare pattern: G4 - C5 - E5 - G5 - C6 (triad chord hold)
     const sequence: { freq: number; delay: number; dur: number; amp: number; chord?: number[] }[] = [
