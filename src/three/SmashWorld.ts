@@ -11,6 +11,7 @@ import {
   computeTopDownCameraTransform,
   computeTouchDragControls,
   detectTouchMobileEnvironment,
+  ensureSafePlayerPosition,
   formatVideoModeLabel,
   getLevelInfo,
   getWeaponForLevel,
@@ -36,9 +37,11 @@ import type {
 } from '../game/types';
 import {
   ROOM_SIZE,
-  createInitialWorldGraph,
+  clampPositionInsideRooms,
   expandWorldGraph,
   getRoomIndexAtPosition,
+  isExteriorBoundaryWall,
+  reconstructWorldGraph,
   type WorldGraph,
 } from '../game/worldGen';
 import {
@@ -634,9 +637,14 @@ export class SmashWorld {
       crackHigh.rotation.z = isHoriz ? -0.38 : 0;
       crackHigh.rotation.x = isHoriz ? 0 : -0.38;
 
+      const isExterior = this.graph ? isExteriorBoundaryWall(this.graph, cell, w.edge) : false;
       const savedHp = this.saveState.wallHpMap[w.id];
-      const hp = typeof savedHp === 'number' ? Math.min(w.maxHp, savedHp) : w.maxHp;
-      const broken = this.isWallBreachedByTwin(w) || hp <= 0;
+      const hp = isExterior
+        ? w.maxHp
+        : typeof savedHp === 'number'
+          ? Math.min(w.maxHp, savedHp)
+          : w.maxHp;
+      const broken = !isExterior && (this.isWallBreachedByTwin(w) || hp <= 0);
 
       crackLow.visible = !broken && hp < w.maxHp * 0.72;
       crackHigh.visible = !broken && hp < w.maxHp * 0.38;
@@ -784,27 +792,22 @@ export class SmashWorld {
     }
     this.roomMounts.clear();
 
-    const minNeededRooms = Math.max(
+    this.graph = reconstructWorldGraph(
+      state.worldSeed,
+      state.visitedRoomIndices,
+      state.unlockedRoomIndices,
       20,
-      ...state.visitedRoomIndices.map((idx) => idx + 12),
-      ...state.unlockedRoomIndices.map((idx) => idx + 12),
     );
-    this.graph = createInitialWorldGraph(state.worldSeed, minNeededRooms);
-
-    // Ensure all visited rooms have frontier lookahead expanded
-    for (const vIdx of state.visitedRoomIndices) {
-      if (this.graph.rooms[vIdx]) {
-        expandWorldGraph(this.graph, vIdx, this.graph.rooms.length);
-      }
-    }
 
     for (const cell of this.graph.rooms) {
       this.mountRoomCell(cell);
     }
 
-    this.playerRig.root.position.set(state.playerPos.x, 0, state.playerPos.z);
+    const safePos = ensureSafePlayerPosition(this.graph, this.saveState);
+    this.saveState.playerPos = safePos;
+    this.playerRig.root.position.set(safePos.x, 0, safePos.z);
     this.playerRig.root.rotation.y = state.playerRotY;
-    this.playerShadow.position.set(state.playerPos.x, 0.022, state.playerPos.z);
+    this.playerShadow.position.set(safePos.x, 0.022, safePos.z);
     this.applyLevelScaleVisuals();
   }
 
@@ -1522,19 +1525,26 @@ export class SmashWorld {
 
   public loadState(newState: SaveState): void {
     const seedChanged = newState.worldSeed !== this.graph.worldSeed;
+    const missingRooms =
+      newState.visitedRoomIndices.some((idx) => !this.graph.rooms[idx]) ||
+      newState.unlockedRoomIndices.some((idx) => !this.graph.rooms[idx]);
     this.saveState = structuredClone(newState);
-    if (seedChanged) {
-      this.cameraYaw = 0;
-      this.targetCameraYaw = 0;
-      this.cameraPitch = -0.05;
-      this.targetCameraPitch = -0.05;
-      this.cameraZoom = DEFAULT_CAMERA_ZOOM;
-      this.targetCameraZoom = DEFAULT_CAMERA_ZOOM;
-      this.viewMode = 'standard';
-      this.playerRig.root.visible = true;
-      this.fpWeaponRoot.visible = false;
+    if (seedChanged || missingRooms) {
+      if (seedChanged) {
+        this.cameraYaw = 0;
+        this.targetCameraYaw = 0;
+        this.cameraPitch = -0.05;
+        this.targetCameraPitch = -0.05;
+        this.cameraZoom = DEFAULT_CAMERA_ZOOM;
+        this.targetCameraZoom = DEFAULT_CAMERA_ZOOM;
+        this.viewMode = 'standard';
+        this.playerRig.root.visible = true;
+        this.fpWeaponRoot.visible = false;
+      }
       this.rebuildWorldFromSeed(this.saveState);
-      this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
+      if (seedChanged) {
+        this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
+      }
     } else {
       const destroyedSet = new Set(this.saveState.destroyedIds);
       const destroyedNpcSet = new Set(this.saveState.destroyedNpcIds);
@@ -1545,9 +1555,14 @@ export class SmashWorld {
           pr.group.visible = !isGone;
         }
         for (const wr of mount.wallRuntimes) {
-          const isGone = this.isWallBreachedByTwin(wr.def);
+          const isExterior = isExteriorBoundaryWall(this.graph, mount.cell, wr.def.edge);
+          const isGone = !isExterior && this.isWallBreachedByTwin(wr.def);
           wr.destroyed = isGone;
-          wr.hp = isGone ? 0 : (this.saveState.wallHpMap[wr.def.id] ?? wr.def.maxHp);
+          wr.hp = isGone
+            ? 0
+            : isExterior
+              ? wr.def.maxHp
+              : (this.saveState.wallHpMap[wr.def.id] ?? wr.def.maxHp);
           wr.group.visible = !isGone;
           if (wr.crackLow) wr.crackLow.visible = !isGone && wr.hp < wr.def.maxHp * 0.72;
           if (wr.crackHigh) wr.crackHigh.visible = !isGone && wr.hp < wr.def.maxHp * 0.38;
@@ -1559,9 +1574,11 @@ export class SmashWorld {
           nr.rig.root.visible = !isGone;
         }
       }
-      this.playerRig.root.position.set(this.saveState.playerPos.x, 0, this.saveState.playerPos.z);
+      const safePos = ensureSafePlayerPosition(this.graph, this.saveState);
+      this.saveState.playerPos = safePos;
+      this.playerRig.root.position.set(safePos.x, 0, safePos.z);
       this.playerRig.root.rotation.y = this.saveState.playerRotY;
-      this.playerShadow.position.set(this.saveState.playerPos.x, 0.022, this.saveState.playerPos.z);
+      this.playerShadow.position.set(safePos.x, 0.022, safePos.z);
       this.applyLevelScaleVisuals();
     }
   }
@@ -1951,6 +1968,21 @@ export class SmashWorld {
         const strikingWall =
           col.collided || (this.dashTimer > 0 && distToWall <= activeSmashRadius + 0.12);
         if (strikingWall && wr.hitCooldown <= 0) {
+          if (isExteriorBoundaryWall(this.graph, mount.cell, wr.def.edge)) {
+            if (wr.lockedCooldown <= 0 && (col.collided || this.dashTimer > 0)) {
+              wr.wobbleTimer = 0.22;
+              wr.lockedCooldown = 0.75;
+              this.audio.playLockedThud();
+              this.emitProjectedCue(
+                wr.def.x,
+                wr.def.h * 0.72,
+                wr.def.z,
+                'Muro Perimetrale',
+                'locked',
+              );
+            }
+            continue;
+          }
           const hit = resolveWallHitAttempt(
             this.saveState,
             wr.def,
@@ -2362,6 +2394,17 @@ export class SmashWorld {
         }
       }
     }
+
+    const clampedPos = clampPositionInsideRooms(
+      this.graph,
+      nextX,
+      nextZ,
+      playerColRadius,
+      this.saveState.playerPos.x,
+      this.saveState.playerPos.z,
+    );
+    nextX = clampedPos.x;
+    nextZ = clampedPos.z;
 
     const movedDist = Math.hypot(
       nextX - this.saveState.playerPos.x,

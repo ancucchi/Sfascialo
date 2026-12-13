@@ -426,10 +426,10 @@ export const GameHud: React.FC<GameHudProps> = ({
           {isTouchMode
             ? 'Premi e sposta sullo schermo per muovere · 2° dito o ⟲/⟳ Ruota Vista · Tocca o Scatta per distruggere'
             : viewMode === 'first_person'
-              ? "W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota Vista · Q / E Muovi di Lato · , / . Zoom · - Dall'Alto · Spazio / Click Attacca · G Mappa · Esc Pausa"
+              ? "W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota · Q / E Lato · , / . Zoom · - Dall'Alto · Spazio / Click Attacca · G Mappa · Esc Pausa"
               : viewMode === 'top_down'
-                ? 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - 3ª Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'
-                : 'WASD / Frecce Muovi · Q / E o Rotella Ruota Vista · , / . Zoom · - Cambia Vista · Spazio / Click Scatta · G Mappa · Esc Pausa'}
+                ? 'W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota · Q / E Lato · , / . Zoom · - 3ª Persona · Spazio / Click Scatta · G Mappa · Esc Pausa'
+                : 'W / S o ↑ / ↓ Avanti / Indietro · A / D o ← / → Ruota · Q / E Lato · , / . Zoom · - Cambia Vista · Spazio / Click Scatta · G Mappa · Esc Pausa'}
         </div>
         <CreditFooter className="pointer-events-auto justify-center px-2.5 py-0.5 rounded-md border border-slate-900/10 bg-[#fffcf7]/85 shadow-sm" />
       </div>

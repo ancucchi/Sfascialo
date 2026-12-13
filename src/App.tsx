@@ -12,6 +12,7 @@ import {
   buildHudSnapshot,
   createInitialSaveState,
   detectTouchMobileEnvironment,
+  ensureSafePlayerPosition,
   parseSaveState,
   serializeSaveState,
 } from './game/rules';
@@ -22,7 +23,7 @@ import type {
   MapRoomSummary,
   SaveState,
 } from './game/types';
-import { createInitialWorldGraph, type WorldGraph } from './game/worldGen';
+import { reconstructWorldGraph, type WorldGraph } from './game/worldGen';
 import {
   SmashWorld,
   type FloatingCue,
@@ -83,8 +84,9 @@ export default function App() {
   );
   const [hud, setHud] = useState<GameHudSnapshot>(() => {
     const st = initialSaved ?? createInitialSaveState(1);
-    const g = createInitialWorldGraph(st.worldSeed, 20);
-    return buildHudSnapshot(st, g);
+    const g = reconstructWorldGraph(st.worldSeed, st.visitedRoomIndices, st.unlockedRoomIndices, 20);
+    const safePos = ensureSafePlayerPosition(g, st);
+    return buildHudSnapshot({ ...st, playerPos: safePos }, g);
   });
   const [musicMuted, setMusicMuted] = useState<boolean>(
     initialSaved?.musicMuted ?? false,
@@ -211,7 +213,7 @@ export default function App() {
     setVideoModeLabel(world.getVideoModeLabel());
     worldRef.current = world;
     world.setMode(modeRef.current);
-    setHud(buildHudSnapshot(startState, world.getWorldGraph()));
+    setHud(buildHudSnapshot(world.getSaveState(), world.getWorldGraph()));
 
     const unlockAudioOnFirstInput = () => {
       audioRef.current?.initOnGesture();
@@ -297,7 +299,9 @@ export default function App() {
     const saved = readSavedState();
     if (saved && worldRef.current) {
       worldRef.current.loadState(saved);
-      setHud(buildHudSnapshot(saved, worldRef.current.getWorldGraph()));
+      const sanitized = worldRef.current.getSaveState();
+      writeSavedState(sanitized);
+      setHud(buildHudSnapshot(sanitized, worldRef.current.getWorldGraph()));
     }
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();

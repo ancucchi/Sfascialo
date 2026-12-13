@@ -13,7 +13,14 @@ import type {
   WallSegment,
   WeaponDefinition,
 } from './types';
-import { getRoomIndexAtPosition, type WorldGraph } from './worldGen';
+import {
+  ROOM_SIZE,
+  clampPositionInsideRooms,
+  findRoomIndexAtPosition,
+  getRoomIndexAtPosition,
+  isExteriorBoundaryWall,
+  type WorldGraph,
+} from './worldGen';
 
 export const SAVE_STORAGE_KEY = 'ufficio_smash_save_v2';
 
@@ -494,6 +501,101 @@ export function resolveCircleAABB(
   return { x, z: box.maxZ + radius, collided: true };
 }
 
+export function ensureSafePlayerPosition(
+  graph: WorldGraph,
+  state: Pick<
+    SaveState,
+    'playerPos' | 'visitedRoomIndices' | 'destroyedIds' | 'destroyedWallIds' | 'powerLevel'
+  >,
+): { x: number; y: number; z: number } {
+  const levelInfo = getLevelInfo(state.powerLevel);
+  const radius = 0.44 * levelInfo.characterScale;
+  const destroyedProps = new Set(state.destroyedIds);
+  const destroyedWalls = new Set(state.destroyedWallIds);
+
+  const isSpotFree = (roomIdx: number, px: number, pz: number): boolean => {
+    const room = graph.rooms[roomIdx];
+    if (!room) return false;
+    for (const w of room.walls) {
+      const broken = !isExteriorBoundaryWall(graph, room, w.edge) && destroyedWalls.has(w.id);
+      if (broken) continue;
+      if (resolveCircleAABB(px, pz, radius, wallToAABB(w)).collided) {
+        return false;
+      }
+    }
+    for (const p of room.props) {
+      if (!p.solid || p.y > 0 || destroyedProps.has(p.id)) continue;
+      if (resolveCircleAABB(px, pz, radius, propToAABB(p)).collided) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const currentIdx = findRoomIndexAtPosition(graph, state.playerPos.x, state.playerPos.z);
+  if (currentIdx !== null) {
+    const room = graph.rooms[currentIdx];
+    let px = state.playerPos.x;
+    let pz = state.playerPos.z;
+    const clamped = clampPositionInsideRooms(graph, px, pz, radius, px, pz);
+    px = clamped.x;
+    pz = clamped.z;
+    // Push cleanly out of any intact walls (e.g., exterior perimeter walls)
+    for (const w of room.walls) {
+      const broken = !isExteriorBoundaryWall(graph, room, w.edge) && destroyedWalls.has(w.id);
+      if (broken) continue;
+      const col = resolveCircleAABB(px, pz, radius, wallToAABB(w));
+      px = col.x;
+      pz = col.z;
+    }
+    if (findRoomIndexAtPosition(graph, px, pz) !== null) {
+      return { x: px, y: 0, z: pz };
+    }
+  }
+
+  // Fallback for out-of-bounds saves: place safely inside the most recent valid visited room
+  let fallbackIdx = 0;
+  for (let i = state.visitedRoomIndices.length - 1; i >= 0; i--) {
+    const candidate = state.visitedRoomIndices[i];
+    if (graph.rooms[candidate]) {
+      fallbackIdx = candidate;
+      break;
+    }
+  }
+
+  const targetRoom = graph.rooms[fallbackIdx] ?? graph.rooms[0];
+  if (!targetRoom) return { ...DEFAULT_SPAWN };
+
+  if (targetRoom.index === 0 && isSpotFree(0, DEFAULT_SPAWN.x, DEFAULT_SPAWN.z)) {
+    return { ...DEFAULT_SPAWN };
+  }
+
+  const cx = targetRoom.gx * ROOM_SIZE;
+  const cz = targetRoom.gz * ROOM_SIZE;
+  const offsets: Array<[number, number]> = [
+    [0, 0],
+    [-4.5, 0],
+    [4.5, 0],
+    [0, -4.5],
+    [0, 4.5],
+    [-2.5, -2.5],
+    [2.5, 2.5],
+    [-2.5, 2.5],
+    [2.5, -2.5],
+    [-6.5, 0],
+    [6.5, 0],
+  ];
+  for (const [ox, oz] of offsets) {
+    const tx = cx + ox;
+    const tz = cz + oz;
+    if (isSpotFree(targetRoom.index, tx, tz)) {
+      return { x: tx, y: 0, z: tz };
+    }
+  }
+
+  return { x: cx, y: 0, z: cz };
+}
+
 export function computeCameraOrbitOffset(
   cameraYaw: number,
   distance: number,
@@ -534,32 +636,20 @@ export function computeCameraRelativeMove(
 
 export function computeContextualControls(
   keys: ReadonlySet<string>,
-  viewMode: CameraViewMode,
+  _viewMode: CameraViewMode = 'standard',
 ): { inputForward: number; inputRight: number; yawTurn: number } {
   let inputForward = 0;
   if (keys.has('KeyW') || keys.has('ArrowUp')) inputForward += 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) inputForward -= 1;
 
-  if (viewMode === 'first_person') {
-    // In First-Person: A/D and Left/Right arrows rotate the camera view; Q/E strafe sideways
-    let yawTurn = 0;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) yawTurn += 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) yawTurn -= 1;
-
-    let inputRight = 0;
-    if (keys.has('KeyQ')) inputRight -= 1;
-    if (keys.has('KeyE')) inputRight += 1;
-    return { inputForward, inputRight, yawTurn };
-  }
-
-  // Standard Third-Person: A/D and Left/Right arrows move sideways; Q/E rotate the orbit camera
-  let inputRight = 0;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) inputRight -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) inputRight += 1;
-
+  // Unified across all views: A/Left rotate left, D/Right rotate right, Q strafe left, E strafe right
   let yawTurn = 0;
-  if (keys.has('KeyQ')) yawTurn += 1;
-  if (keys.has('KeyE')) yawTurn -= 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) yawTurn += 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) yawTurn -= 1;
+
+  let inputRight = 0;
+  if (keys.has('KeyQ')) inputRight -= 1;
+  if (keys.has('KeyE')) inputRight += 1;
   return { inputForward, inputRight, yawTurn };
 }
 

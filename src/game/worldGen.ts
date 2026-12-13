@@ -1185,9 +1185,113 @@ export function expandWorldGraph(
   return Array.from(modifiedRoomIndices);
 }
 
-export function getRoomIndexAtPosition(graph: WorldGraph, x: number, z: number): number {
+export function reconstructWorldGraph(
+  worldSeed: number,
+  visitedRoomIndices: readonly number[],
+  unlockedRoomIndices: readonly number[] = [],
+  baseMinRooms = 20,
+): WorldGraph {
+  const graph = createInitialWorldGraph(worldSeed, baseMinRooms);
+
+  // Replay the exact frontier expansions triggered as each room was visited in order
+  for (const vIdx of visitedRoomIndices) {
+    if (vIdx === 0) continue;
+    if (!graph.rooms[vIdx]) {
+      expandWorldGraph(graph, 0, vIdx + 1);
+    }
+    const targetRooms = Math.max(graph.rooms.length + 4, vIdx + 16);
+    expandWorldGraph(graph, vIdx, targetRooms);
+  }
+
+  const maxUnlocked = unlockedRoomIndices.reduce((m, idx) => Math.max(m, idx), 0);
+  if (maxUnlocked >= graph.rooms.length) {
+    expandWorldGraph(graph, 0, maxUnlocked + 4);
+  }
+
+  return graph;
+}
+
+export function findRoomIndexAtPosition(graph: WorldGraph, x: number, z: number): number | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const gx = Math.round(x / ROOM_SIZE);
   const gz = Math.round(z / ROOM_SIZE);
   const idx = graph.coordMap.get(`${gx},${gz}`);
-  return idx ?? 0;
+  return idx ?? null;
+}
+
+export function isExteriorBoundaryWall(
+  graph: WorldGraph,
+  room: Pick<RoomCell, 'gx' | 'gz'>,
+  edge: CardinalDir,
+): boolean {
+  const d = DIR_DELTA[edge];
+  return !graph.coordMap.has(`${room.gx + d.dx},${room.gz + d.dz}`);
+}
+
+export function clampPositionInsideRooms(
+  graph: WorldGraph,
+  x: number,
+  z: number,
+  radius: number,
+  fallbackX: number,
+  fallbackZ: number,
+): { x: number; z: number } {
+  const margin = Math.max(0.42, radius);
+
+  const clampCellEdges = (gx: number, gz: number, px: number, pz: number): { x: number; z: number } => {
+    const cx = gx * ROOM_SIZE;
+    const cz = gz * ROOM_SIZE;
+    let cxOut = px;
+    let czOut = pz;
+    if (!graph.coordMap.has(`${gx - 1},${gz}`)) {
+      cxOut = Math.max(cx - ROOM_HALF + margin, cxOut);
+    }
+    if (!graph.coordMap.has(`${gx + 1},${gz}`)) {
+      cxOut = Math.min(cx + ROOM_HALF - margin, cxOut);
+    }
+    if (!graph.coordMap.has(`${gx},${gz - 1}`)) {
+      czOut = Math.max(cz - ROOM_HALF + margin, czOut);
+    }
+    if (!graph.coordMap.has(`${gx},${gz + 1}`)) {
+      czOut = Math.min(cz + ROOM_HALF - margin, czOut);
+    }
+    return { x: cxOut, z: czOut };
+  };
+
+  const targetGx = Math.round(x / ROOM_SIZE);
+  const targetGz = Math.round(z / ROOM_SIZE);
+  if (graph.coordMap.has(`${targetGx},${targetGz}`)) {
+    const clamped = clampCellEdges(targetGx, targetGz, x, z);
+    if (findRoomIndexAtPosition(graph, clamped.x, clamped.z) !== null) {
+      return clamped;
+    }
+  }
+
+  const fbIdx = findRoomIndexAtPosition(graph, fallbackX, fallbackZ);
+  if (fbIdx !== null) {
+    const fbRoom = graph.rooms[fbIdx];
+    const clamped = clampCellEdges(fbRoom.gx, fbRoom.gz, x, z);
+    if (findRoomIndexAtPosition(graph, clamped.x, clamped.z) !== null) {
+      return clamped;
+    }
+    const cx = fbRoom.gx * ROOM_SIZE;
+    const cz = fbRoom.gz * ROOM_SIZE;
+    return {
+      x: Math.max(cx - ROOM_HALF + margin, Math.min(cx + ROOM_HALF - margin, x)),
+      z: Math.max(cz - ROOM_HALF + margin, Math.min(cz + ROOM_HALF - margin, z)),
+    };
+  }
+
+  const r0 = graph.rooms[0];
+  if (!r0) return { x: 0, z: 0 };
+  const cx = r0.gx * ROOM_SIZE;
+  const cz = r0.gz * ROOM_SIZE;
+  return {
+    x: Math.max(cx - ROOM_HALF + margin, Math.min(cx + ROOM_HALF - margin, x)),
+    z: Math.max(cz - ROOM_HALF + margin, Math.min(cz + ROOM_HALF - margin, z)),
+  };
+}
+
+export function getRoomIndexAtPosition(graph: WorldGraph, x: number, z: number): number {
+  return findRoomIndexAtPosition(graph, x, z) ?? 0;
 }

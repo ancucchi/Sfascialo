@@ -18,6 +18,7 @@ import {
   computeTouchDragControls,
   createInitialSaveState,
   detectTouchMobileEnvironment,
+  ensureSafePlayerPosition,
   formatVideoModeLabel,
   getLevelFromXp,
   getLevelInfo,
@@ -36,8 +37,12 @@ import { APP_AUTHOR_CREDIT, APP_RELEASE_DATE, APP_VERSION } from './version';
 import {
   ROOM_HALF,
   ROOM_SIZE,
+  clampPositionInsideRooms,
   createInitialWorldGraph,
   expandWorldGraph,
+  findRoomIndexAtPosition,
+  isExteriorBoundaryWall,
+  reconstructWorldGraph,
 } from './worldGen';
 
 test('extended 12+ level thresholds scale smoothly and infinitely', () => {
@@ -179,7 +184,7 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
   assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
-  assert.equal(APP_VERSION, '1.11');
+  assert.equal(APP_VERSION, '1.12');
   assert.match(APP_RELEASE_DATE, /^\d{2} [a-z]+ \d{4}$/);
   assert.equal(APP_AUTHOR_CREDIT, 'Made by Ancucchi');
 });
@@ -295,7 +300,7 @@ test('rooms spawn multi-tier autonomous NPCs and breakdown stats aggregate by le
   assert.ok(breakdown.byType.length >= 2);
 });
 
-test('every power level unlocks a unique escalating weapon and first-person remaps A/D/Arrows to turn & Q/E to strafe', () => {
+test('every power level unlocks a unique escalating weapon and A/D/Arrows rotate while Q/E strafe in all views', () => {
   assert.equal(WEAPON_CATALOG.length, 12);
   const seenIds = new Set(WEAPON_CATALOG.map((w) => w.id));
   assert.equal(seenIds.size, 12);
@@ -315,27 +320,32 @@ test('every power level unlocks a unique escalating weapon and first-person rema
   assert.equal(w15.id, 'seismic_maul');
   assert.ok(w12.chaosScale > w7.chaosScale && w7.chaosScale > w3.chaosScale && w3.chaosScale > w1.chaosScale);
 
-  // Standard 3rd person: A/D/Arrows strafe, Q/E rotate
-  const stdTurnQ = computeContextualControls(new Set(['KeyQ']), 'standard');
-  assert.equal(stdTurnQ.yawTurn, 1);
-  assert.equal(stdTurnQ.inputRight, 0);
-  const stdRightD = computeContextualControls(new Set(['KeyD']), 'standard');
-  assert.equal(stdRightD.inputRight, 1);
-  assert.equal(stdRightD.yawTurn, 0);
+  // Unified across all 3 views: A/ArrowLeft rotate left (+1), D/ArrowRight rotate right (-1), Q/E strafe (-1 / +1)
+  for (const mode of ['standard', 'first_person', 'top_down'] as const) {
+    const turnLeftA = computeContextualControls(new Set(['KeyA']), mode);
+    assert.equal(turnLeftA.yawTurn, 1);
+    assert.equal(turnLeftA.inputRight, 0);
 
-  // First-person: A/ArrowLeft turn left (+1), D/ArrowRight turn right (-1), Q/E strafe (-1 / +1)
-  const fpLeftA = computeContextualControls(new Set(['KeyA']), 'first_person');
-  assert.equal(fpLeftA.yawTurn, 1);
-  assert.equal(fpLeftA.inputRight, 0);
-  const fpRightArrow = computeContextualControls(new Set(['ArrowRight']), 'first_person');
-  assert.equal(fpRightArrow.yawTurn, -1);
-  assert.equal(fpRightArrow.inputRight, 0);
-  const fpStrafeQ = computeContextualControls(new Set(['KeyQ']), 'first_person');
-  assert.equal(fpStrafeQ.inputRight, -1);
-  assert.equal(fpStrafeQ.yawTurn, 0);
-  const fpStrafeE = computeContextualControls(new Set(['KeyE']), 'first_person');
-  assert.equal(fpStrafeE.inputRight, 1);
-  assert.equal(fpStrafeE.yawTurn, 0);
+    const turnLeftArrow = computeContextualControls(new Set(['ArrowLeft']), mode);
+    assert.equal(turnLeftArrow.yawTurn, 1);
+    assert.equal(turnLeftArrow.inputRight, 0);
+
+    const turnRightD = computeContextualControls(new Set(['KeyD']), mode);
+    assert.equal(turnRightD.yawTurn, -1);
+    assert.equal(turnRightD.inputRight, 0);
+
+    const turnRightArrow = computeContextualControls(new Set(['ArrowRight']), mode);
+    assert.equal(turnRightArrow.yawTurn, -1);
+    assert.equal(turnRightArrow.inputRight, 0);
+
+    const strafeQ = computeContextualControls(new Set(['KeyQ']), mode);
+    assert.equal(strafeQ.inputRight, -1);
+    assert.equal(strafeQ.yawTurn, 0);
+
+    const strafeE = computeContextualControls(new Set(['KeyE']), mode);
+    assert.equal(strafeE.inputRight, 1);
+    assert.equal(strafeE.yawTurn, 0);
+  }
 
   const graph = createInitialWorldGraph(8888, 16);
   const state = createInitialSaveState(8888);
@@ -389,5 +399,71 @@ test('mobile detection and press-and-drag navigation controls work in 3rd and 1s
   assert.equal(formatVideoModeLabel({ hasWebGL: true, isWebGL2: true, isSoftwareGl: true }), 'WebGL 2 (Software)');
   assert.equal(formatVideoModeLabel({ hasWebGL: false }), 'Software 3D (Canvas 2D)');
 });
+
+test('resume world reconstruction matches live exploration layout and keeps player inside valid rooms', () => {
+  const seed = 654321;
+  const liveGraph = createInitialWorldGraph(seed, 20);
+  const visited = [0];
+
+  // Simulate exploring deep rooms that trigger non-0 frontier expansions
+  const step1 = 8;
+  visited.push(step1);
+  expandWorldGraph(liveGraph, step1, Math.max(liveGraph.rooms.length + 4, step1 + 16));
+
+  const step2 = liveGraph.rooms.length - 1;
+  visited.push(step2);
+  expandWorldGraph(liveGraph, step2, Math.max(liveGraph.rooms.length + 4, step2 + 16));
+
+  const step3 = liveGraph.rooms.length - 2;
+  visited.push(step3);
+  expandWorldGraph(liveGraph, step3, Math.max(liveGraph.rooms.length + 4, step3 + 16));
+
+  const rebuilt = reconstructWorldGraph(seed, visited, visited, 20);
+  assert.equal(rebuilt.rooms.length, liveGraph.rooms.length);
+  for (let i = 0; i < liveGraph.rooms.length; i++) {
+    assert.equal(rebuilt.rooms[i].gx, liveGraph.rooms[i].gx);
+    assert.equal(rebuilt.rooms[i].gz, liveGraph.rooms[i].gz);
+    assert.equal(rebuilt.rooms[i].theme, liveGraph.rooms[i].theme);
+  }
+
+  // Player standing in last explored room remains in the exact same valid room after resume
+  const lastRoom = liveGraph.rooms[step3];
+  const deepPos = { x: lastRoom.gx * ROOM_SIZE, y: 0, z: lastRoom.gz * ROOM_SIZE };
+  const safeDeep = ensureSafePlayerPosition(rebuilt, {
+    playerPos: deepPos,
+    visitedRoomIndices: visited,
+    destroyedIds: [],
+    destroyedWallIds: [],
+    powerLevel: 1,
+  });
+  assert.equal(findRoomIndexAtPosition(rebuilt, safeDeep.x, safeDeep.z), step3);
+
+  // Out-of-bounds save is automatically recovered back inside the last visited room
+  const safeRecovered = ensureSafePlayerPosition(rebuilt, {
+    playerPos: { x: 9999, y: 0, z: -9999 },
+    visitedRoomIndices: visited,
+    destroyedIds: [],
+    destroyedWallIds: [],
+    powerLevel: 4,
+  });
+  assert.equal(findRoomIndexAtPosition(rebuilt, safeRecovered.x, safeRecovered.z), step3);
+
+  // Exterior perimeter walls are detected and clamping blocks leaving the room grid
+  const r0 = rebuilt.rooms[0];
+  let extPair: { room: (typeof rebuilt.rooms)[number]; dir: 'N' | 'S' | 'E' | 'W' } | undefined;
+  for (const r of rebuilt.rooms) {
+    const dir = (['N', 'S', 'E', 'W'] as const).find((d) => isExteriorBoundaryWall(rebuilt, r, d));
+    if (dir) {
+      extPair = { room: r, dir };
+      break;
+    }
+  }
+  assert.ok(extPair, 'Building should have exterior perimeter edges');
+  assert.equal(isExteriorBoundaryWall(rebuilt, r0, 'E'), false); // Room 0 East always connects to Room 1
+
+  const clamped = clampPositionInsideRooms(rebuilt, 999, 999, 0.5, 0, 0);
+  assert.notEqual(findRoomIndexAtPosition(rebuilt, clamped.x, clamped.z), null);
+});
+
 
 
