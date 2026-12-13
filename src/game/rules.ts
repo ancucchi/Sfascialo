@@ -1,7 +1,9 @@
 import { generateWorldSeed } from './prng';
 import type {
-  BreakdownLevelEntry,
-  BreakdownTypeEntry,
+  BreakdownNpcLevelEntry,
+  BreakdownPropLevelEntry,
+  BreakdownPropTypeEntry,
+  BreakdownWallEntry,
   CameraViewMode,
   DestroyedBreakdown,
   GameHudSnapshot,
@@ -1195,6 +1197,18 @@ export function resolveNpcHitAttempt(
   };
 }
 
+export function isGateProp(
+  prop: Pick<PropDefinition, 'id' | 'kind' | 'unlocksRoomIndex'>,
+): boolean {
+  return (
+    prop.unlocksRoomIndex !== undefined ||
+    prop.id.startsWith('gate_') ||
+    prop.kind === 'gate_wood_glass' ||
+    prop.kind === 'gate_partition' ||
+    prop.kind === 'reinforced_door'
+  );
+}
+
 export function buildHudSnapshot(state: SaveState, graph: WorldGraph): GameHudSnapshot {
   const levelInfo = getLevelInfo(state.powerLevel);
   const { ratio, xpToNext } = getLevelProgressRatio(state.xp);
@@ -1206,8 +1220,9 @@ export function buildHudSnapshot(state: SaveState, graph: WorldGraph): GameHudSn
     return sum + (r ? r.props.length : 0);
   }, 0);
 
-  const destroyedPropsCount = state.destroyedIds.length;
-  const destroyedWallsCount = state.destroyedWallIds.length;
+  const destroyedGateCount = state.destroyedIds.filter((id) => id.startsWith('gate_')).length;
+  const destroyedPropsCount = Math.max(0, state.destroyedIds.length - destroyedGateCount);
+  const destroyedWallsCount = state.destroyedWallIds.length + destroyedGateCount;
   const destroyedNpcsCount = state.destroyedNpcIds.length;
   const destroyedCount = destroyedPropsCount + destroyedWallsCount + destroyedNpcsCount;
   const weapon = getWeaponForLevel(state.powerLevel);
@@ -1244,57 +1259,67 @@ export function buildDestroyedBreakdown(
   const wallSet = new Set(state.destroyedWallIds);
   const npcSet = new Set(state.destroyedNpcIds);
 
-  const levelMap = new Map<number, BreakdownLevelEntry>();
-  const typeMap = new Map<string, BreakdownTypeEntry>();
-
-  const bumpLevel = (tier: number, kind: 'prop' | 'npc' | 'wall') => {
-    let entry = levelMap.get(tier);
-    if (!entry) {
-      entry = { tier, totalCount: 0, propsCount: 0, npcsCount: 0, wallsCount: 0 };
-      levelMap.set(tier, entry);
-    }
-    entry.totalCount += 1;
-    if (kind === 'prop') entry.propsCount += 1;
-    else if (kind === 'npc') entry.npcsCount += 1;
-    else entry.wallsCount += 1;
-  };
-
-  const bumpType = (
-    category: BreakdownTypeEntry['category'],
-    label: string,
-    tier: number,
-  ) => {
-    const key = `${category}::${label}::${tier}`;
-    let entry = typeMap.get(key);
-    if (!entry) {
-      entry = { category, label, tier, count: 0 };
-      typeMap.set(key, entry);
-    }
-    entry.count += 1;
-  };
+  const propLevelMap = new Map<number, BreakdownPropLevelEntry>();
+  const propTypeMap = new Map<string, BreakdownPropTypeEntry>();
+  const npcLevelMap = new Map<string, BreakdownNpcLevelEntry>();
+  const wallMap = new Map<string, BreakdownWallEntry>();
 
   let propsTotal = 0;
   let npcsTotal = 0;
   let wallsTotal = 0;
 
+  const bumpWallOrGate = (kind: 'wall' | 'gate', label: string, tier: number) => {
+    wallsTotal += 1;
+    const key = `${kind}::${label}::${tier}`;
+    let entry = wallMap.get(key);
+    if (!entry) {
+      entry = { kind, label, tier, count: 0 };
+      wallMap.set(key, entry);
+    }
+    entry.count += 1;
+  };
+
   for (const room of graph.rooms) {
     for (const prop of room.props) {
       if (!propSet.has(prop.id)) continue;
+
+      if (isGateProp(prop)) {
+        bumpWallOrGate('gate', prop.label, prop.tier);
+        continue;
+      }
+
       propsTotal += 1;
-      bumpLevel(prop.tier, 'prop');
-      bumpType('Oggetti', prop.label, prop.tier);
+      let lvlEntry = propLevelMap.get(prop.tier);
+      if (!lvlEntry) {
+        lvlEntry = { tier: prop.tier, count: 0 };
+        propLevelMap.set(prop.tier, lvlEntry);
+      }
+      lvlEntry.count += 1;
+
+      const typeKey = `${prop.label}::${prop.tier}`;
+      let typeEntry = propTypeMap.get(typeKey);
+      if (!typeEntry) {
+        typeEntry = { label: prop.label, tier: prop.tier, count: 0 };
+        propTypeMap.set(typeKey, typeEntry);
+      }
+      typeEntry.count += 1;
     }
+
     for (const npc of room.npcs) {
       if (!npcSet.has(npc.id)) continue;
       npcsTotal += 1;
-      bumpLevel(npc.tier, 'npc');
-      bumpType('Personaggi Mobili', npc.label, npc.tier);
+      const npcKey = `${npc.tier}::${npc.label}`;
+      let entry = npcLevelMap.get(npcKey);
+      if (!entry) {
+        entry = { tier: npc.tier, label: npc.label, count: 0 };
+        npcLevelMap.set(npcKey, entry);
+      }
+      entry.count += 1;
     }
+
     for (const wall of room.walls) {
       if (!wallSet.has(wall.id)) continue;
-      wallsTotal += 1;
-      bumpLevel(wall.tier, 'wall');
-      bumpType('Muri e Barriere', wall.label, wall.tier);
+      bumpWallOrGate('wall', wall.label, wall.tier);
     }
   }
 
@@ -1303,9 +1328,15 @@ export function buildDestroyedBreakdown(
     propsTotal,
     npcsTotal,
     wallsTotal,
-    byLevel: Array.from(levelMap.values()).sort((a, b) => a.tier - b.tier),
-    byType: Array.from(typeMap.values()).sort(
+    propsByLevel: Array.from(propLevelMap.values()).sort((a, b) => a.tier - b.tier),
+    propsByType: Array.from(propTypeMap.values()).sort(
       (a, b) => b.count - a.count || a.tier - b.tier || a.label.localeCompare(b.label),
+    ),
+    npcsByLevel: Array.from(npcLevelMap.values()).sort(
+      (a, b) => a.tier - b.tier || a.label.localeCompare(b.label),
+    ),
+    wallsByTypeLevel: Array.from(wallMap.values()).sort(
+      (a, b) => a.tier - b.tier || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label),
     ),
   };
 }

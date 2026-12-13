@@ -65,8 +65,10 @@ export default function App() {
     propsTotal: 0,
     npcsTotal: 0,
     wallsTotal: 0,
-    byLevel: [],
-    byType: [],
+    propsByLevel: [],
+    propsByType: [],
+    npcsByLevel: [],
+    wallsByTypeLevel: [],
   });
   const [playerPosSnapshot, setPlayerPosSnapshot] = useState<{ x: number; z: number }>(() => {
     const st = initialSaved ?? createInitialSaveState(1);

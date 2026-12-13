@@ -308,24 +308,34 @@ test('rooms spawn multi-tier autonomous NPCs and breakdown stats aggregate by le
   assert.equal(resolveNpcHitAttempt({ xp: 300000, powerLevel: 30 }, galacticNpc, galHit1.remainingHp, true).outcome, 'destroyed');
 
   const state = createInitialSaveState(8888);
-  const propA = graph.rooms[0].props[0];
-  const propB = graph.rooms[0].props[1];
+  const regularProps = graph.rooms.flatMap((r) => r.props).filter((p) => p.unlocksRoomIndex === undefined);
+  const gateProp = graph.rooms.flatMap((r) => r.props).find((p) => p.unlocksRoomIndex !== undefined)!;
+  const propA = regularProps[0];
+  const propB = regularProps[1];
   const wallA = graph.rooms[0].walls[0];
   const npcA = graph.rooms[0].npcs[0];
-  state.destroyedIds = [propA.id, propB.id];
+  state.destroyedIds = [propA.id, propB.id, gateProp.id];
   state.destroyedWallIds = [wallA.id];
   state.destroyedNpcIds = [npcA.id];
 
   const snap = buildHudSnapshot(state, graph);
-  assert.equal(snap.destroyedCount, 4);
+  assert.equal(snap.destroyedCount, 5);
+  assert.equal(snap.destroyedPropsCount, 2);
+  assert.equal(snap.destroyedWallsCount, 2); // 1 wall + 1 gate!
+  assert.equal(snap.destroyedNpcsCount, 1);
 
   const breakdown = buildDestroyedBreakdown(state, graph);
-  assert.equal(breakdown.total, 4);
+  assert.equal(breakdown.total, 5);
   assert.equal(breakdown.propsTotal, 2);
-  assert.equal(breakdown.wallsTotal, 1);
+  assert.equal(breakdown.wallsTotal, 2); // wall + gate combined, NOT inside props!
   assert.equal(breakdown.npcsTotal, 1);
-  assert.ok(breakdown.byLevel.length >= 1);
-  assert.ok(breakdown.byType.length >= 2);
+  assert.ok(breakdown.propsByLevel.length >= 1);
+  assert.ok(breakdown.propsByType.length >= 1);
+  assert.equal(breakdown.npcsByLevel.length, 1);
+  assert.equal(breakdown.npcsByLevel[0].label, npcA.label);
+  assert.equal(breakdown.npcsByLevel[0].tier, npcA.tier);
+  assert.ok(breakdown.wallsByTypeLevel.some((e) => e.kind === 'gate' && e.label === gateProp.label));
+  assert.ok(breakdown.wallsByTypeLevel.some((e) => e.kind === 'wall' && e.label === wallA.label));
 });
 
 test('40 weapons (20 base + 20 sparkling +50% variants) unlock across levels and A/D/Arrows rotate while Q/E strafe', () => {

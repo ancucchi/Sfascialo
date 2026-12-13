@@ -284,19 +284,28 @@ export interface GameHudSnapshot {
   isWeaponSparkling: boolean;
 }
 
-export interface BreakdownTypeEntry {
-  category: 'Oggetti' | 'Personaggi Mobili' | 'Muri e Barriere';
+export interface BreakdownPropLevelEntry {
+  tier: number;
+  count: number;
+}
+
+export interface BreakdownPropTypeEntry {
   label: string;
   tier: number;
   count: number;
 }
 
-export interface BreakdownLevelEntry {
+export interface BreakdownNpcLevelEntry {
   tier: number;
-  totalCount: number;
-  propsCount: number;
-  npcsCount: number;
-  wallsCount: number;
+  label: string;
+  count: number;
+}
+
+export interface BreakdownWallEntry {
+  kind: 'wall' | 'gate';
+  label: string;
+  tier: number;
+  count: number;
 }
 
 export interface DestroyedBreakdown {
@@ -304,8 +313,10 @@ export interface DestroyedBreakdown {
   propsTotal: number;
   npcsTotal: number;
   wallsTotal: number;
-  byLevel: BreakdownLevelEntry[];
-  byType: BreakdownTypeEntry[];
+  propsByLevel: BreakdownPropLevelEntry[];
+  propsByType: BreakdownPropTypeEntry[];
+  npcsByLevel: BreakdownNpcLevelEntry[];
+  wallsByTypeLevel: BreakdownWallEntry[];
 }
 
 export interface MapRoomSummary {
