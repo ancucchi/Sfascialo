@@ -13,6 +13,7 @@ import {
   computeAimDirection,
   computeCameraOrbitOffset,
   computeCameraRelativeMove,
+  computeChaosEffectBudget,
   computeContextualControls,
   computeFirstPersonCameraTransform,
   computeResponsiveMapViewBox,
@@ -193,7 +194,7 @@ test('camera orbit and camera-relative movement stay aligned across view rotatio
   assert.ok(Math.abs(aimEast.dirX - 1) < 1e-6 && Math.abs(aimEast.dirZ) < 1e-6);
   assert.ok(Math.abs(aimEast.rotY - Math.PI / 2) < 1e-6);
   assert.equal(computeAimDirection(2, 2, 2.02, 2.01), null);
-  assert.equal(APP_VERSION, '1.14');
+  assert.equal(APP_VERSION, '1.15');
   assert.match(APP_RELEASE_DATE, /^\d{2} [a-z]+ \d{4}$/);
   assert.equal(APP_AUTHOR_CREDIT, 'Made by Ancucchi');
 });
@@ -523,6 +524,47 @@ test('resume world reconstruction matches live exploration layout and keeps play
 
   const clamped = clampPositionInsideRooms(rebuilt, 999, 999, 0.5, 0, 0);
   assert.notEqual(findRoomIndexAtPosition(rebuilt, clamped.x, clamped.z), null);
+});
+
+test('chaos VFX budget stays strictly bounded at high levels and tighter on touch devices', () => {
+  const lv1 = computeChaosEffectBudget({
+    chaosScale: 1.0,
+    intensity: 0.85,
+    shockwaveRings: 1,
+    isTouchMode: false,
+  });
+  const lv14 = computeChaosEffectBudget({
+    chaosScale: 3.55,
+    intensity: 1.8,
+    shockwaveRings: 3,
+    isTouchMode: false,
+  });
+  const lv40Desktop = computeChaosEffectBudget({
+    chaosScale: 7.7,
+    intensity: 2.0,
+    shockwaveRings: 4,
+    isTouchMode: false,
+  });
+  const lv40Touch = computeChaosEffectBudget({
+    chaosScale: 7.7,
+    intensity: 2.0,
+    shockwaveRings: 4,
+    isTouchMode: true,
+  });
+
+  assert.equal(lv1.ringCount, 1);
+  assert.ok(lv14.ringMaxScale > lv1.ringMaxScale);
+  assert.ok(lv40Desktop.ringMaxScale <= 5.4);
+  assert.ok(lv40Desktop.flashMaxScale <= 2.35);
+  assert.ok(lv40Desktop.scorchScale <= 2.15);
+  assert.ok(lv40Desktop.sparkCount <= 12);
+  assert.ok(lv40Desktop.ringCount <= 3);
+
+  assert.ok(lv40Touch.ringCount <= 2);
+  assert.ok(lv40Touch.ringMaxScale <= 4.4);
+  assert.ok(lv40Touch.flashMaxScale <= 1.85);
+  assert.ok(lv40Touch.scorchScale <= 1.7);
+  assert.ok(lv40Touch.sparkCount <= 8);
 });
 
 

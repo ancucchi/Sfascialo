@@ -23,6 +23,75 @@ const SCREENSHOTS = [
   { alt: 'Mappa Edificio Estesa', src: './screenshots/map-overview.png' },
 ];
 
+const LICENSE_EN = `Copyright (c) 2026 Ancucchi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction for NON-COMMERCIAL purposes only, including
+without limitation the rights to use, copy, modify, merge, publish, and
+distribute copies of the Software, subject to the following conditions:
+
+1. Non-Commercial Use Only:
+   The Software and any derivative works may NOT be used for commercial
+   purposes, sold, or monetized without prior explicit written permission
+   from the original author.
+
+2. Attribution & Source Reference:
+   The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software. Any modified version or
+   fork must retain a clear reference to the original author and source
+   project.
+
+3. Mandatory Renaming of Forks & Derivatives:
+   If you modify the Software or create a derivative work (fork), you MUST
+   change the project name so that it is clearly distinguishable from the
+   original. You may NOT reuse the original project name or retain the
+   attribution "Made by Ancucchi" (or imply authorship/endorsement by the
+   original author) for your modified version.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+
+const LICENSE_IT = `Copyright (c) 2026 Ancucchi
+
+È concessa l'autorizzazione, a titolo gratuito, a chiunque ottenga una copia
+del presente software e dei relativi file di documentazione (il "Software"),
+di utilizzare il Software senza restrizioni esclusivamente per scopi
+NON COMMERCIALI, inclusi senza limitazione i diritti di usare, copiare,
+modificare, unire, pubblicare e distribuire copie del Software, nel rispetto
+delle seguenti condizioni:
+
+1. Solo Uso Non Commerciale:
+   Il Software e qualsiasi opera derivata NON possono essere utilizzati per
+   fini commerciali, venduti o monetizzati senza la preventiva ed esplicita
+   autorizzazione scritta dell'autore originale.
+
+2. Attribuzione e Riferimento al Progetto Sorgente:
+   La suddetta nota di copyright e la presente nota di autorizzazione devono
+   essere incluse in tutte le copie o parti sostanziali del Software. Qualsiasi
+   versione modificata o fork deve mantenere un chiaro riferimento all'autore
+   originale e al progetto sorgente.
+
+3. Obbligo di Rinominare Fork e Opere Derivate:
+   Chiunque modifichi il Software o crei un'opera derivata (fork) DEVE
+   cambiare il nome del progetto in modo che sia chiaramente distinguibile
+   dall'originale. È vietato riutilizzare il nome del progetto originale o
+   mantenere l'attribuzione "Made by Ancucchi" (o lasciare intendere la
+   paternità o l'approvazione dell'autore originale) per la versione modificata.
+
+IL SOFTWARE VIENE FORNITO "COSÌ COM'È", SENZA GARANZIE DI ALCUN TIPO,
+ESPLICITE O IMPLICITE, INCLUSE A TITOLO ESEMPLIFICATIVO MA NON ESAUSTIVO LE
+GARANZIE DI COMMERCIABILITÀ, IDONEITÀ PER UNO SCOPO PARTICOLARE E NON
+VIOLAZIONE. IN NESSUN CASO GLI AUTORI O I TITOLARI DEL COPYRIGHT SARANNO
+RESPONSABILI PER QUALSIASI RECLAMO, DANNO O ALTRA RESPONSABILITÀ, SIA IN UN'AZIONE
+CONTRATTUALE, EXTRACONTRATTUALE O DI ALTRO TIPO, DERIVANTE DA, FUORI DA O IN
+CONNESSIONE CON IL SOFTWARE O L'USO O ALTRE OPERAZIONI NEL SOFTWARE.`;
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -54,6 +123,8 @@ function generateReadme(): string {
 
 ## Nuove Funzionalità (v${APP_VERSION})
 
+- **Prestazioni Effetti Speciali ai Livelli Alti & Ottimizzazione iPad**: Effetti d'impatto (onde d'urto, lampi, macchie e detriti) limitati in modo proporzionato per mantenere fluidità elevata anche distruggendo molti oggetti contemporaneamente fino al Lv. 40+, micro-blocchi (*hitstop*) gestiti con cooldown, ombre rimosse dai piccoli frammenti, salvataggio locale ottimizzato e rendering più stabile/luminoso su iPad Safari (con culling delle stanze lontane e rigenerazione automatica dell'illuminazione ambientale).
+- **Audio Compatibile con iPad / iOS**: Modalità di riproduzione Web Audio configurata per funzionare anche con interruttore silenzioso attivo, sblocco affidabile su tocco/click/tastiera, recupero automatico dallo stato interrotto o al ritorno alla scheda e riutilizzo del buffer rumore per evitare rallentamenti.
 - **40 Armi Animate Sempre più Caotiche (20 Tipi × 2 Fasce, Lv. 1–40+)**: I primi 20 livelli sbloccano 20 armi 3D uniche (dal *Martello da Carpentiere* fino a *Martello Sonico Risonante*, *Ariete Idraulico*, *Katana Vibro-Neon*, *Cannone al Plasma*, *Disgregatore Criogenico*, *Maglio Gravitazionale*, *Polverizzatore EMP* e *Laser Orbitale Tascabile*). Dal **Livello 21 al 40** il ciclo riparte dalla prima arma in versione **Sfavillante** (**+50% più grande**, aura dorata e scintille animate, potenza e onde d'urto scalate al livello).
 - **Pulsante \`HELP\` nella Schermata Iniziale**: Accanto a \`Continua\`, \`Nuova Partita\` e \`Inizia a Giocare\` è sempre disponibile il pulsante **\`HELP\`**, che apre in una nuova scheda la guida completa offline con screenshot, elenco dei 40 livelli/armi e personaggi eliminabili.
 - **Comandi di Rotazione e Spostamento Unificati**: In tutte e tre le visuali (\`3ª Persona\`, \`1ª Persona\`, \`Dall'Alto\`), **\`A\` / \`←\`** e **\`D\` / \`→\`** ruotano sempre la visuale a sinistra/destra, **\`Q\` / \`E\`** eseguono sempre lo spostamento laterale (strafe) e **\`W\` / \`S\` / \`↑\` / \`↓\`** muovono avanti e indietro.
@@ -123,6 +194,20 @@ npm install
 npm run dev
 npm run build
 npx tsx --test src/game/rules.test.ts
+\`\`\`
+
+## Licenza / License
+
+### [EN]
+
+\`\`\`text
+${LICENSE_EN}
+\`\`\`
+
+### [IT]
+
+\`\`\`text
+${LICENSE_IT}
 \`\`\`
 
 ---
@@ -268,6 +353,7 @@ function generateHelpHtml(): string {
         padding: 24px;
         margin-bottom: 24px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        scroll-margin-top: 78px;
       }
       h1 {
         margin: 0 0 10px;
@@ -306,6 +392,37 @@ function generateHelpHtml(): string {
         padding: 0;
         color: inherit;
         font-size: inherit;
+      }
+      .license-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .license-card {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: #f8fafc;
+        padding: 16px;
+      }
+      .license-card h3 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        color: var(--ink);
+      }
+      .license-text {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: #1e293b;
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+        overflow-x: visible;
       }
       .shots-grid {
         display: grid;
@@ -417,6 +534,7 @@ function generateHelpHtml(): string {
           <a href="#personaggi">Personaggi</a>
           <a href="#controlli">Controlli</a>
           <a href="#iis">Hosting IIS</a>
+          <a href="#licenza">Licenza</a>
           <a class="btn-back" href="./">Vai al Gioco</a>
         </nav>
       </div>
@@ -436,6 +554,8 @@ function generateHelpHtml(): string {
       <section id="novita">
         <h2>Nuove Funzionalità (v${escapeHtml(APP_VERSION)})</h2>
         <ul>
+          <li><strong>Prestazioni Effetti Speciali ai Livelli Alti &amp; Ottimizzazione iPad</strong>: Effetti d'impatto (onde d'urto, lampi, macchie e detriti) limitati in modo proporzionato per mantenere fluidità elevata anche distruggendo molti oggetti contemporaneamente fino al Lv. 40+, micro-blocchi (<em>hitstop</em>) gestiti con cooldown, ombre rimosse dai piccoli frammenti, salvataggio locale ottimizzato e rendering più stabile/luminoso su iPad Safari (con culling delle stanze lontane e rigenerazione automatica dell'illuminazione ambientale).</li>
+          <li><strong>Audio Compatibile con iPad / iOS</strong>: Modalità di riproduzione Web Audio configurata per funzionare anche con interruttore silenzioso attivo, sblocco affidabile su tocco/click/tastiera, recupero automatico dallo stato interrotto o al ritorno alla scheda e riutilizzo del buffer rumore per evitare rallentamenti.</li>
           <li><strong>40 Armi Animate Sempre più Caotiche (20 Tipi × 2 Fasce, Lv. 1–40+)</strong>: I primi 20 livelli sbloccano 20 armi 3D uniche (dal <em>Martello da Carpentiere</em> fino a <em>Martello Sonico Risonante</em>, <em>Ariete Idraulico</em>, <em>Katana Vibro-Neon</em>, <em>Cannone al Plasma</em>, <em>Disgregatore Criogenico</em>, <em>Maglio Gravitazionale</em>, <em>Polverizzatore EMP</em> e <em>Laser Orbitale Tascabile</em>). Dal <strong>Livello 21 al 40</strong> il ciclo riparte dalla prima arma in versione <strong>Sfavillante</strong> (<strong>+50% più grande</strong>, aura dorata e scintille animate, potenza e onde d'urto scalate al livello).</li>
           <li><strong>Pulsante <code>HELP</code> nella Schermata Iniziale</strong>: Accanto a <code>Continua</code>, <code>Nuova Partita</code> e <code>Inizia a Giocare</code> è sempre disponibile il pulsante <strong><code>HELP</code></strong>, che apre in una nuova scheda questa guida completa offline.</li>
           <li><strong>Comandi di Rotazione e Spostamento Unificati</strong>: In tutte e tre le visuali (<code>3ª Persona</code>, <code>1ª Persona</code>, <code>Dall'Alto</code>), <strong><code>A</code> / <code>←</code></strong> e <strong><code>D</code> / <code>→</code></strong> ruotano sempre la visuale a sinistra/destra, <strong><code>Q</code> / <code>E</code></strong> eseguono sempre lo spostamento laterale (strafe) e <strong><code>W</code> / <code>S</code> / <code>↑</code> / <code>↓</code></strong> muovono avanti e indietro.</li>
@@ -559,6 +679,20 @@ function generateHelpHtml(): string {
 npm run dev
 npm run build
 npx tsx --test src/game/rules.test.ts</code></pre>
+      </section>
+
+      <section id="licenza">
+        <h2>Licenza / License</h2>
+        <div class="license-grid">
+          <div class="license-card">
+            <h3>[EN]</h3>
+            <pre class="license-text">${escapeHtml(LICENSE_EN)}</pre>
+          </div>
+          <div class="license-card">
+            <h3>[IT]</h3>
+            <pre class="license-text">${escapeHtml(LICENSE_IT)}</pre>
+          </div>
+        </div>
       </section>
 
       <footer>

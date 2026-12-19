@@ -2,8 +2,10 @@
 
 **Sfascialo** è un videogioco 3D casual e rilassante in stile *cozy smasher* (ispirato a Katamari Damacy), pensato per offrire puro divertimento senza stress: nessun timer, nessun nemico letale, nessun game over e nessuna penalità. Esplori liberamente un grande edificio aziendale che si espande all'infinito e distruggi oggetti, muri e personaggi al tuo ritmo.
 
-## Nuove Funzionalità (v1.14)
+## Nuove Funzionalità (v1.15)
 
+- **Prestazioni Effetti Speciali ai Livelli Alti & Ottimizzazione iPad**: Effetti d'impatto (onde d'urto, lampi, macchie e detriti) limitati in modo proporzionato per mantenere fluidità elevata anche distruggendo molti oggetti contemporaneamente fino al Lv. 40+, micro-blocchi (*hitstop*) gestiti con cooldown, ombre rimosse dai piccoli frammenti, salvataggio locale ottimizzato e rendering più stabile/luminoso su iPad Safari (con culling delle stanze lontane e rigenerazione automatica dell'illuminazione ambientale).
+- **Audio Compatibile con iPad / iOS**: Modalità di riproduzione Web Audio configurata per funzionare anche con interruttore silenzioso attivo, sblocco affidabile su tocco/click/tastiera, recupero automatico dallo stato interrotto o al ritorno alla scheda e riutilizzo del buffer rumore per evitare rallentamenti.
 - **40 Armi Animate Sempre più Caotiche (20 Tipi × 2 Fasce, Lv. 1–40+)**: I primi 20 livelli sbloccano 20 armi 3D uniche (dal *Martello da Carpentiere* fino a *Martello Sonico Risonante*, *Ariete Idraulico*, *Katana Vibro-Neon*, *Cannone al Plasma*, *Disgregatore Criogenico*, *Maglio Gravitazionale*, *Polverizzatore EMP* e *Laser Orbitale Tascabile*). Dal **Livello 21 al 40** il ciclo riparte dalla prima arma in versione **Sfavillante** (**+50% più grande**, aura dorata e scintille animate, potenza e onde d'urto scalate al livello).
 - **Pulsante `HELP` nella Schermata Iniziale**: Accanto a `Continua`, `Nuova Partita` e `Inizia a Giocare` è sempre disponibile il pulsante **`HELP`**, che apre in una nuova scheda la guida completa offline con screenshot, elenco dei 40 livelli/armi e personaggi eliminabili.
 - **Comandi di Rotazione e Spostamento Unificati**: In tutte e tre le visuali (`3ª Persona`, `1ª Persona`, `Dall'Alto`), **`A` / `←`** e **`D` / `→`** ruotano sempre la visuale a sinistra/destra, **`Q` / `E`** eseguono sempre lo spostamento laterale (strafe) e **`W` / `S` / `↑` / `↓`** muovono avanti e indietro.
@@ -127,6 +129,85 @@ npm run build
 npx tsx --test src/game/rules.test.ts
 ```
 
+## Licenza / License
+
+### [EN]
+
+```text
+Copyright (c) 2026 Ancucchi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction for NON-COMMERCIAL purposes only, including
+without limitation the rights to use, copy, modify, merge, publish, and
+distribute copies of the Software, subject to the following conditions:
+
+1. Non-Commercial Use Only:
+   The Software and any derivative works may NOT be used for commercial
+   purposes, sold, or monetized without prior explicit written permission
+   from the original author.
+
+2. Attribution & Source Reference:
+   The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software. Any modified version or
+   fork must retain a clear reference to the original author and source
+   project.
+
+3. Mandatory Renaming of Forks & Derivatives:
+   If you modify the Software or create a derivative work (fork), you MUST
+   change the project name so that it is clearly distinguishable from the
+   original. You may NOT reuse the original project name or retain the
+   attribution "Made by Ancucchi" (or imply authorship/endorsement by the
+   original author) for your modified version.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### [IT]
+
+```text
+Copyright (c) 2026 Ancucchi
+
+È concessa l'autorizzazione, a titolo gratuito, a chiunque ottenga una copia
+del presente software e dei relativi file di documentazione (il "Software"),
+di utilizzare il Software senza restrizioni esclusivamente per scopi
+NON COMMERCIALI, inclusi senza limitazione i diritti di usare, copiare,
+modificare, unire, pubblicare e distribuire copie del Software, nel rispetto
+delle seguenti condizioni:
+
+1. Solo Uso Non Commerciale:
+   Il Software e qualsiasi opera derivata NON possono essere utilizzati per
+   fini commerciali, venduti o monetizzati senza la preventiva ed esplicita
+   autorizzazione scritta dell'autore originale.
+
+2. Attribuzione e Riferimento al Progetto Sorgente:
+   La suddetta nota di copyright e la presente nota di autorizzazione devono
+   essere incluse in tutte le copie o parti sostanziali del Software. Qualsiasi
+   versione modificata o fork deve mantenere un chiaro riferimento all'autore
+   originale e al progetto sorgente.
+
+3. Obbligo di Rinominare Fork e Opere Derivate:
+   Chiunque modifichi il Software o crei un'opera derivata (fork) DEVE
+   cambiare il nome del progetto in modo che sia chiaramente distinguibile
+   dall'originale. È vietato riutilizzare il nome del progetto originale o
+   mantenere l'attribuzione "Made by Ancucchi" (o lasciare intendere la
+   paternità o l'approvazione dell'autore originale) per la versione modificata.
+
+IL SOFTWARE VIENE FORNITO "COSÌ COM'È", SENZA GARANZIE DI ALCUN TIPO,
+ESPLICITE O IMPLICITE, INCLUSE A TITOLO ESEMPLIFICATIVO MA NON ESAUSTIVO LE
+GARANZIE DI COMMERCIABILITÀ, IDONEITÀ PER UNO SCOPO PARTICOLARE E NON
+VIOLAZIONE. IN NESSUN CASO GLI AUTORI O I TITOLARI DEL COPYRIGHT SARANNO
+RESPONSABILI PER QUALSIASI RECLAMO, DANNO O ALTRA RESPONSABILITÀ, SIA IN UN'AZIONE
+CONTRATTUALE, EXTRACONTRATTUALE O DI ALTRO TIPO, DERIVANTE DA, FUORI DA O IN
+CONNESSIONE CON IL SOFTWARE O L'USO O ALTRE OPERAZIONI NEL SOFTWARE.
+```
+
 ---
 
-*[Github](https://github.com/ancucchi/Sfascialo) Versione 1.14 Rilasciata il 13 dicembre 2026 - Made by Ancucchi*
+*[Github](https://github.com/ancucchi/Sfascialo) Versione 1.15 Rilasciata il 19 dicembre 2026 - Made by Ancucchi*

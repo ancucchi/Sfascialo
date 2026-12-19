@@ -1340,3 +1340,45 @@ export function buildDestroyedBreakdown(
     ),
   };
 }
+
+export interface ChaosEffectBudget {
+  ringCount: number;
+  ringMaxScale: number;
+  flashMaxScale: number;
+  scorchScale: number;
+  sparkCount: number;
+}
+
+export function computeChaosEffectBudget(params: {
+  chaosScale: number;
+  intensity: number;
+  shockwaveRings: number;
+  isTouchMode: boolean;
+}): ChaosEffectBudget {
+  const safeChaos = Math.max(0.5, Number.isFinite(params.chaosScale) ? params.chaosScale : 1);
+  const safeIntensity = Math.max(0.4, Math.min(2.0, Number.isFinite(params.intensity) ? params.intensity : 1));
+  const rawBoost = safeChaos * safeIntensity;
+  // Logarithmic compression prevents Lv.15-40 weapons from generating screen-filling transparent rings
+  const compressedBoost = Math.min(3.4, Math.log1p(rawBoost) * 1.45);
+  const maxRings = params.isTouchMode ? 2 : 3;
+  const ringCount = Math.max(1, Math.min(maxRings, Math.round(params.shockwaveRings)));
+  const ringMaxScale = Math.min(
+    params.isTouchMode ? 4.4 : 5.4,
+    +(1.45 + compressedBoost * 1.1).toFixed(3),
+  );
+  const flashMaxScale = Math.min(
+    params.isTouchMode ? 1.85 : 2.35,
+    +(0.7 + compressedBoost * 0.48).toFixed(3),
+  );
+  const scorchScale = Math.min(
+    params.isTouchMode ? 1.7 : 2.15,
+    +(0.68 + compressedBoost * 0.42).toFixed(3),
+  );
+  const maxSparks = params.isTouchMode ? 8 : 12;
+  const sparkCount = Math.max(
+    3,
+    Math.min(maxSparks, Math.round(3 + compressedBoost * (params.isTouchMode ? 1.5 : 2.4))),
+  );
+  return { ringCount, ringMaxScale, flashMaxScale, scorchScale, sparkCount };
+}
+

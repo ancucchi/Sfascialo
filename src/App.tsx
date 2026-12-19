@@ -123,6 +123,35 @@ export default function App() {
   const statsOpenRef = useRef<boolean>(statsOpen);
   const bannerTimerRef = useRef<number | null>(null);
   const saveToastTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<SaveState | null>(null);
+  const saveWriteTimerRef = useRef<number | null>(null);
+
+  const flushPendingSave = useCallback((immediateState?: SaveState) => {
+    if (saveWriteTimerRef.current !== null) {
+      clearTimeout(saveWriteTimerRef.current);
+      saveWriteTimerRef.current = null;
+    }
+    const target = immediateState ?? pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    if (target) {
+      writeSavedState(target);
+    }
+  }, []);
+
+  const scheduleSaveWrite = useCallback((nextState: SaveState, immediate: boolean) => {
+    if (immediate) {
+      flushPendingSave(nextState);
+      return;
+    }
+    pendingSaveRef.current = nextState;
+    if (saveWriteTimerRef.current !== null) return;
+    saveWriteTimerRef.current = window.setTimeout(() => {
+      saveWriteTimerRef.current = null;
+      const toWrite = pendingSaveRef.current;
+      pendingSaveRef.current = null;
+      if (toWrite) writeSavedState(toWrite);
+    }, 450);
+  }, [flushPendingSave]);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -149,7 +178,8 @@ export default function App() {
       graph: WorldGraph,
       reason: 'tick' | 'smash' | 'levelup' | 'unlock' | 'explore',
     ) => {
-      writeSavedState(nextState);
+      const important = reason === 'levelup' || reason === 'unlock' || reason === 'explore';
+      scheduleSaveWrite(nextState, important);
       setHasSave(
         nextState.destroyedIds.length > 0 ||
           nextState.destroyedWallIds.length > 0 ||
@@ -157,7 +187,7 @@ export default function App() {
           nextState.xp > 0,
       );
       setHud(buildHudSnapshot(nextState, graph));
-      if (reason === 'levelup' || reason === 'unlock' || reason === 'explore') {
+      if (important) {
         flashSaveIndicator();
       }
     },
@@ -217,33 +247,45 @@ export default function App() {
     world.setMode(modeRef.current);
     setHud(buildHudSnapshot(world.getSaveState(), world.getWorldGraph()));
 
-    const unlockAudioOnFirstInput = () => {
+    // Keep unlock listeners persistent across multiple event types so iPad/iOS Safari unlocks & recovers from interruptions
+    const unlockAudioOnInput = () => {
       audioRef.current?.initOnGesture();
     };
     const handleBeforeUnload = () => {
       if (worldRef.current) {
-        writeSavedState(worldRef.current.getSaveState());
+        flushPendingSave(worldRef.current.getSaveState());
+      } else {
+        flushPendingSave();
       }
     };
 
-    window.addEventListener('pointerdown', unlockAudioOnFirstInput, { once: true });
-    window.addEventListener('keydown', unlockAudioOnFirstInput, { once: true });
+    window.addEventListener('touchstart', unlockAudioOnInput, { passive: true });
+    window.addEventListener('touchend', unlockAudioOnInput, { passive: true });
+    window.addEventListener('pointerdown', unlockAudioOnInput, { passive: true });
+    window.addEventListener('click', unlockAudioOnInput, { passive: true });
+    window.addEventListener('keydown', unlockAudioOnInput);
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
-      window.removeEventListener('pointerdown', unlockAudioOnFirstInput);
-      window.removeEventListener('keydown', unlockAudioOnFirstInput);
+      window.removeEventListener('touchstart', unlockAudioOnInput);
+      window.removeEventListener('touchend', unlockAudioOnInput);
+      window.removeEventListener('pointerdown', unlockAudioOnInput);
+      window.removeEventListener('click', unlockAudioOnInput);
+      window.removeEventListener('keydown', unlockAudioOnInput);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       if (worldRef.current) {
-        writeSavedState(worldRef.current.getSaveState());
+        flushPendingSave(worldRef.current.getSaveState());
+      } else {
+        flushPendingSave();
       }
       world.dispose();
       audio.dispose();
       worldRef.current = null;
       audioRef.current = null;
     };
-  }, [initialSaved]);
+  }, [initialSaved, flushPendingSave]);
 
   const handleToggleMusic = useCallback(() => {
+    audioRef.current?.initOnGesture();
     setMusicMuted((prev) => {
       const next = !prev;
       audioRef.current?.setMuted(next, sfxMuted);
@@ -251,13 +293,14 @@ export default function App() {
         const st = worldRef.current.getSaveState();
         st.musicMuted = next;
         worldRef.current.loadState(st);
-        writeSavedState(st);
+        flushPendingSave(st);
       }
       return next;
     });
-  }, [sfxMuted]);
+  }, [sfxMuted, flushPendingSave]);
 
   const handleToggleSfx = useCallback(() => {
+    audioRef.current?.initOnGesture();
     setSfxMuted((prev) => {
       const next = !prev;
       audioRef.current?.setMuted(musicMuted, next);
@@ -265,11 +308,11 @@ export default function App() {
         const st = worldRef.current.getSaveState();
         st.sfxMuted = next;
         worldRef.current.loadState(st);
-        writeSavedState(st);
+        flushPendingSave(st);
       }
       return next;
     });
-  }, [musicMuted]);
+  }, [musicMuted, flushPendingSave]);
 
   const handleOpenMap = useCallback(() => {
     if (!worldRef.current) return;
@@ -298,11 +341,12 @@ export default function App() {
   }, []);
 
   const handleContinue = useCallback(() => {
+    audioRef.current?.initOnGesture();
     const saved = readSavedState();
     if (saved && worldRef.current) {
       worldRef.current.loadState(saved);
       const sanitized = worldRef.current.getSaveState();
-      writeSavedState(sanitized);
+      flushPendingSave(sanitized);
       setHud(buildHudSnapshot(sanitized, worldRef.current.getWorldGraph()));
     }
     if (document.activeElement instanceof HTMLElement) {
@@ -311,13 +355,14 @@ export default function App() {
     setMapOpen(false);
     setStatsOpen(false);
     setMode('playing');
-  }, []);
+  }, [flushPendingSave]);
 
   const handleNewGame = useCallback(() => {
+    audioRef.current?.initOnGesture();
     const fresh = createInitialSaveState(generateWorldSeed());
     fresh.musicMuted = musicMuted;
     fresh.sfxMuted = sfxMuted;
-    writeSavedState(fresh);
+    flushPendingSave(fresh);
     if (worldRef.current) {
       worldRef.current.loadState(fresh);
       setHud(buildHudSnapshot(fresh, worldRef.current.getWorldGraph()));
@@ -331,18 +376,19 @@ export default function App() {
       document.activeElement.blur();
     }
     setMode('playing');
-  }, [musicMuted, sfxMuted]);
+  }, [musicMuted, sfxMuted, flushPendingSave]);
 
   const handlePause = useCallback(() => {
     setMapOpen(false);
     setStatsOpen(false);
     if (worldRef.current) {
-      writeSavedState(worldRef.current.getSaveState());
+      flushPendingSave(worldRef.current.getSaveState());
     }
     setMode('paused');
-  }, []);
+  }, [flushPendingSave]);
 
   const handleResume = useCallback(() => {
+    audioRef.current?.initOnGesture();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -354,7 +400,7 @@ export default function App() {
     setStatsOpen(false);
     if (worldRef.current) {
       const st = worldRef.current.getSaveState();
-      writeSavedState(st);
+      flushPendingSave(st);
       setHasSave(
         st.destroyedIds.length > 0 ||
           st.destroyedWallIds.length > 0 ||
@@ -364,7 +410,7 @@ export default function App() {
       setHud(buildHudSnapshot(st, worldRef.current.getWorldGraph()));
     }
     setMode('title');
-  }, []);
+  }, [flushPendingSave]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -452,7 +498,10 @@ export default function App() {
           onOpenMap={handleOpenMap}
           onOpenStats={handleOpenStats}
           onPause={handlePause}
-          onDashClick={() => worldRef.current?.triggerDashSmash()}
+          onDashClick={() => {
+            audioRef.current?.initOnGesture();
+            worldRef.current?.triggerDashSmash();
+          }}
         />
       )}
 

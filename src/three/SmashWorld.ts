@@ -6,6 +6,7 @@ import {
   computeAimDirection,
   computeCameraOrbitOffset,
   computeCameraRelativeMove,
+  computeChaosEffectBudget,
   computeContextualControls,
   computeFirstPersonCameraTransform,
   computeTopDownCameraTransform,
@@ -212,6 +213,9 @@ export class SmashWorld {
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private keyLight!: THREE.DirectionalLight;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private lastCullGx = Number.NaN;
+  private lastCullGz = Number.NaN;
   private groundMesh!: THREE.Mesh;
   private worldContainer!: THREE.Group;
   private isSoftwareGl = false;
@@ -244,7 +248,8 @@ export class SmashWorld {
   private debrisMesh: THREE.InstancedMesh | null = null;
   private debrisPool: DebrisSlot[] = [];
   private debrisCursor = 0;
-  private readonly MAX_DEBRIS = 300;
+  private activeDebrisCount = 0;
+  private maxDebris = 180;
 
   private mode: GameMode = 'title';
   private saveState: SaveState;
@@ -254,6 +259,12 @@ export class SmashWorld {
   private dashDirX = 1;
   private dashDirZ = 0;
   private hitstopTimer = 0;
+  private hitstopCooldown = 0;
+  private chaosBurstCooldown = 0;
+  private chaosBurstsThisFrame = 0;
+  private cueWindowTimer = 0;
+  private cuesInWindow = 0;
+  private lastDatasetCache = { yaw: '', zoom: '', view: '', weapon: '', x: '', z: '' };
   private trauma = 0;
   private walkDistance = 0;
   private squashX = 1;
@@ -471,7 +482,7 @@ export class SmashWorld {
       this.isFallback2d = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 0.94;
+      this.renderer.toneMappingExposure = 1.02;
       this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
       this.renderer.setSize(width, height);
       this.renderer.shadowMap.enabled = !this.isSoftwareGl;
@@ -505,26 +516,22 @@ export class SmashWorld {
     this.scene.background = skyColor;
     this.scene.fog = new THREE.Fog('#c7e4f6', 64, 155);
 
-    if (this.renderer) {
-      try {
-        const pmrem = new THREE.PMREMGenerator(this.renderer);
-        this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        pmrem.dispose();
-      } catch {
-        // Safe fallback if PMREM isn't supported on limited WebGL drivers
-      }
-    }
+    this.rebuildEnvironment();
 
     this.camera = new THREE.PerspectiveCamera(48, width / height, 0.08, 190);
     this.camera.position.set(8, 16, 18);
     this.camera.lookAt(0, 0, 0);
     this.scene.add(this.camera);
 
-    const hemi = new THREE.HemisphereLight('#dff2fe', '#a89078', 0.62);
+    // Keep direct lighting rich enough that the scene stays bright even if a mobile GPU purges PMREM textures
+    const ambient = new THREE.AmbientLight('#fffaf0', 0.45);
+    this.scene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight('#e6f4ff', '#d4c3af', 0.92);
     hemi.position.set(0, 30, 0);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#fff0d4', 1.42);
+    this.keyLight = new THREE.DirectionalLight('#fff2da', 1.48);
     this.keyLight.position.set(16, 28, 18);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -540,7 +547,7 @@ export class SmashWorld {
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    const rim = new THREE.DirectionalLight('#bae6fd', 0.45);
+    const rim = new THREE.DirectionalLight('#cbeafe', 0.62);
     rim.position.set(-18, 14, -20);
     this.scene.add(rim);
 
@@ -555,6 +562,43 @@ export class SmashWorld {
 
     this.worldContainer = new THREE.Group();
     this.scene.add(this.worldContainer);
+  }
+
+  private rebuildEnvironment(): void {
+    if (!this.renderer || this.disposed) return;
+    let roomEnv: RoomEnvironment | null = null;
+    let pmrem: THREE.PMREMGenerator | null = null;
+    try {
+      roomEnv = new RoomEnvironment();
+      pmrem = new THREE.PMREMGenerator(this.renderer);
+      const nextTarget = pmrem.fromScene(roomEnv, 0.04);
+      this.envRenderTarget?.dispose();
+      this.envRenderTarget = nextTarget;
+      this.scene.environment = nextTarget.texture;
+      // Blend IBL softly so metals glint without making the scene depend solely on offscreen half-float targets
+      this.scene.environmentIntensity = 0.55;
+    } catch {
+      this.scene.environment = null;
+    } finally {
+      roomEnv?.dispose();
+      pmrem?.dispose();
+    }
+  }
+
+  private updateRoomVisibility(px: number, pz: number, force = false): void {
+    const pgx = Math.round(px / ROOM_SIZE);
+    const pgz = Math.round(pz / ROOM_SIZE);
+    if (!force && pgx === this.lastCullGx && pgz === this.lastCullGz) return;
+    this.lastCullGx = pgx;
+    this.lastCullGz = pgz;
+    // Keep only rooms within 3 cells (~60-70m, well inside fog end) visible to lower mobile GPU draw pressure
+    for (const mount of this.roomMounts.values()) {
+      const distCells = Math.max(
+        Math.abs(mount.cell.gx - pgx),
+        Math.abs(mount.cell.gz - pgz),
+      );
+      mount.rootGroup.visible = distCells <= 3;
+    }
   }
 
   private getFloorMaterial(cell: RoomCell): THREE.MeshStandardMaterial {
@@ -809,6 +853,7 @@ export class SmashWorld {
     this.playerRig.root.rotation.y = state.playerRotY;
     this.playerShadow.position.set(safePos.x, 0.022, safePos.z);
     this.applyLevelScaleVisuals();
+    this.updateRoomVisibility(safePos.x, safePos.z, true);
   }
 
   private ensureFrontierAroundRoom(roomIndex: number): void {
@@ -823,6 +868,7 @@ export class SmashWorld {
         this.mountRoomCell(cell);
       }
     }
+    this.updateRoomVisibility(this.saveState.playerPos.x, this.saveState.playerPos.z, true);
   }
 
   private buildPlayer(): void {
@@ -877,8 +923,9 @@ export class SmashWorld {
   }
 
   private buildChaosPools(): void {
-    const swGeo = new THREE.RingGeometry(0.36, 0.72, 22);
-    for (let i = 0; i < 16; i++) {
+    const swCount = this.isTouchMode ? 8 : 12;
+    const swGeo = new THREE.RingGeometry(0.36, 0.72, 18);
+    for (let i = 0; i < swCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: '#fb923c',
         transparent: true,
@@ -890,11 +937,12 @@ export class SmashWorld {
       mesh.rotation.x = -Math.PI / 2;
       mesh.visible = false;
       this.scene.add(mesh);
-      this.shockwaves.push({ active: false, age: 0, maxAge: 0.35, maxScale: 3, mesh });
+      this.shockwaves.push({ active: false, age: 0, maxAge: 0.32, maxScale: 3, mesh });
     }
 
-    const flashGeo = new THREE.IcosahedronGeometry(0.48, 0);
-    for (let i = 0; i < 18; i++) {
+    const fpCount = this.isTouchMode ? 6 : 10;
+    const flashGeo = new THREE.IcosahedronGeometry(0.46, 0);
+    for (let i = 0; i < fpCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: '#fde047',
         transparent: true,
@@ -904,11 +952,12 @@ export class SmashWorld {
       const mesh = new THREE.Mesh(flashGeo, mat);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.flashPops.push({ active: false, age: 0, maxAge: 0.22, maxScale: 1.5, mesh });
+      this.flashPops.push({ active: false, age: 0, maxAge: 0.2, maxScale: 1.5, mesh });
     }
 
-    const scorchGeo = new THREE.CircleGeometry(0.58, 12);
-    for (let i = 0; i < 24; i++) {
+    const scCount = this.isTouchMode ? 10 : 14;
+    const scorchGeo = new THREE.CircleGeometry(0.56, 10);
+    for (let i = 0; i < scCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: '#1e293b',
         transparent: true,
@@ -922,7 +971,7 @@ export class SmashWorld {
       mesh.rotation.x = -Math.PI / 2;
       mesh.visible = false;
       this.scene.add(mesh);
-      this.scorches.push({ active: false, age: 0, maxAge: 5.5, baseScale: 1, mesh });
+      this.scorches.push({ active: false, age: 0, maxAge: 4.2, baseScale: 1, mesh });
     }
   }
 
@@ -966,32 +1015,49 @@ export class SmashWorld {
     z: number,
     intensity: number,
     leaveScorch = false,
+    force = false,
   ): void {
-    const w = this.equippedWeapon;
-    const scaleBoost = w.chaosScale * intensity;
+    const maxPerFrame = this.isTouchMode ? 1 : 2;
+    if (!force && (this.chaosBurstsThisFrame >= maxPerFrame || this.chaosBurstCooldown > 0)) {
+      return;
+    }
+    this.chaosBurstsThisFrame += 1;
+    if (!force) {
+      this.chaosBurstCooldown = this.isTouchMode ? 0.08 : 0.05;
+    }
 
-    // 1. Cartoon Impact Flash Pop
+    const w = this.equippedWeapon;
+    const budget = computeChaosEffectBudget({
+      chaosScale: w.chaosScale,
+      intensity,
+      shockwaveRings: w.shockwaveRings,
+      isTouchMode: this.isTouchMode,
+    });
+
+    // 1. Cartoon Impact Flash Pop (clamped so Lv.20-40 stays crisp without filling the viewport)
     const fpSlot = this.flashPops[this.flashPopCursor];
     this.flashPopCursor = (this.flashPopCursor + 1) % this.flashPops.length;
     fpSlot.active = true;
     fpSlot.age = 0;
-    fpSlot.maxAge = 0.18 + Math.min(0.14, scaleBoost * 0.03);
-    fpSlot.maxScale = 0.75 + scaleBoost * 0.62;
+    fpSlot.maxAge = 0.16 + Math.min(0.1, budget.flashMaxScale * 0.04);
+    fpSlot.maxScale = budget.flashMaxScale;
     fpSlot.mesh.position.set(x, Math.max(0.45, y), z);
     fpSlot.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     (fpSlot.mesh.material as THREE.MeshBasicMaterial).color.set(w.flashColor);
     fpSlot.mesh.scale.setScalar(0.2);
     fpSlot.mesh.visible = true;
 
-    // 2. Expanding Shockwave Rings (1-4 rings based on weapon tier)
-    const ringCount = Math.min(4, w.shockwaveRings);
-    for (let r = 0; r < ringCount; r++) {
+    // 2. Expanding Shockwave Rings (capped to prevent stacked full-screen alpha overdraw)
+    for (let r = 0; r < budget.ringCount; r++) {
       const sw = this.shockwaves[this.shockwaveCursor];
       this.shockwaveCursor = (this.shockwaveCursor + 1) % this.shockwaves.length;
       sw.active = true;
-      sw.age = -r * 0.045;
-      sw.maxAge = 0.28 + r * 0.07;
-      sw.maxScale = (1.55 + scaleBoost * 0.85) * (1 + r * 0.35);
+      sw.age = -r * 0.04;
+      sw.maxAge = 0.25 + r * 0.055;
+      sw.maxScale = Math.min(
+        this.isTouchMode ? 4.8 : 6.0,
+        budget.ringMaxScale * (0.82 + r * 0.18),
+      );
       sw.mesh.position.set(x, 0.038 + r * 0.005, z);
       (sw.mesh.material as THREE.MeshBasicMaterial).color.set(
         r % 2 === 0 ? w.shockwaveColor : w.flashColor,
@@ -1000,8 +1066,7 @@ export class SmashWorld {
       sw.mesh.visible = true;
     }
 
-    // 3. Dirty Soot & Glowing Sparks Burst
-    const sparkCount = Math.min(18, Math.round(4 + scaleBoost * 3.5));
+    // 3. Soot & Glowing Sparks Burst
     this.spawnCustomDebrisBurst(
       x,
       Math.max(0.35, y),
@@ -1009,56 +1074,58 @@ export class SmashWorld {
       0.55,
       0.4,
       0.55,
-      sparkCount,
-      w.level,
+      budget.sparkCount,
+      Math.min(10, w.level),
       w.flashColor,
       '#1e293b',
       (Math.random() - 0.5) * 1.4,
       (Math.random() - 0.5) * 1.4,
     );
 
-    // 4. Persistent fading scorch / impact mark on floor for heavy hits
-    if (leaveScorch || w.level >= 3) {
+    // 4. Fading scorch / impact mark on floor for heavy hits
+    if (leaveScorch || (force && w.level >= 3)) {
       const sc = this.scorches[this.scorchCursor];
       this.scorchCursor = (this.scorchCursor + 1) % this.scorches.length;
       sc.active = true;
       sc.age = 0;
-      sc.maxAge = 5.5;
-      sc.baseScale = 0.7 + Math.min(2.2, scaleBoost * 0.45);
+      sc.maxAge = 4.2;
+      sc.baseScale = budget.scorchScale;
       sc.mesh.position.set(x, 0.024, z);
       sc.mesh.rotation.z = Math.random() * Math.PI * 2;
       (sc.mesh.material as THREE.MeshBasicMaterial).color.set(
         w.id === 'laser_sword' || w.id === 'seismic_maul' ? '#312e81' : '#1e293b',
       );
-      (sc.mesh.material as THREE.MeshBasicMaterial).opacity = 0.42;
+      (sc.mesh.material as THREE.MeshBasicMaterial).opacity = 0.4;
       sc.mesh.scale.setScalar(sc.baseScale);
       sc.mesh.visible = true;
     }
   }
 
   private buildDebrisPool(): void {
+    this.maxDebris = this.isTouchMode ? 120 : 180;
     const hasGl = this.renderer !== null;
     if (hasGl) {
       const geo = new THREE.BoxGeometry(0.18, 0.14, 0.16);
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.45,
-        metalness: 0.1,
+        roughness: 0.48,
+        metalness: 0.08,
       });
-      this.debrisMesh = new THREE.InstancedMesh(geo, mat, this.MAX_DEBRIS);
+      this.debrisMesh = new THREE.InstancedMesh(geo, mat, this.maxDebris);
       this.debrisMesh.frustumCulled = false;
-      this.debrisMesh.castShadow = !this.isSoftwareGl;
-      this.debrisMesh.receiveShadow = true;
+      // Debris cubes are small fast-fading chips; skipping shadow-pass rendering drastically boosts FPS on iPad
+      this.debrisMesh.castShadow = false;
+      this.debrisMesh.receiveShadow = false;
     }
 
     _scale.set(0, 0, 0);
     _mat4.makeScale(0, 0, 0);
     _color.set('#ffffff');
-    for (let i = 0; i < this.MAX_DEBRIS; i++) {
+    for (let i = 0; i < this.maxDebris; i++) {
       this.debrisPool.push({
         active: false,
         age: 0,
-        maxAge: 2.2,
+        maxAge: 1.8,
         px: 0,
         py: -10,
         pz: 0,
@@ -1087,6 +1154,8 @@ export class SmashWorld {
   }
 
   private spawnDebrisBurst(prop: PropDefinition, impactDirX: number, impactDirZ: number): void {
+    const rawCount = prop.debrisCount ?? 8;
+    const capped = Math.min(this.isTouchMode ? 7 : 11, rawCount);
     this.spawnCustomDebrisBurst(
       prop.x,
       Math.max(0.25, prop.y + prop.height * 0.4),
@@ -1094,7 +1163,7 @@ export class SmashWorld {
       prop.halfW,
       prop.height * 0.4,
       prop.halfD,
-      prop.debrisCount ?? 10,
+      capped,
       prop.tier,
       prop.colorHex,
       prop.accentHex,
@@ -1117,21 +1186,27 @@ export class SmashWorld {
     impactDirX: number,
     impactDirZ: number,
   ): void {
-    for (let i = 0; i < count; i++) {
+    const safeCount = Math.min(this.isTouchMode ? 10 : 14, count);
+    if (safeCount <= 0) return;
+    let colorChanged = false;
+    for (let i = 0; i < safeCount; i++) {
       const idx = this.debrisCursor;
       const slot = this.debrisPool[idx];
-      this.debrisCursor = (this.debrisCursor + 1) % this.MAX_DEBRIS;
+      this.debrisCursor = (this.debrisCursor + 1) % this.maxDebris;
 
+      if (!slot.active) {
+        this.activeDebrisCount += 1;
+      }
       const angle = Math.random() * Math.PI * 2;
-      const spread = 2.2 + Math.random() * 4.4 + tier * 0.4;
+      const spread = 2.2 + Math.random() * 4.2 + Math.min(8, tier) * 0.35;
       slot.active = true;
       slot.age = 0;
-      slot.maxAge = 1.7 + Math.random() * 0.85;
+      slot.maxAge = 1.25 + Math.random() * 0.65;
       slot.px = x + (Math.random() - 0.5) * spreadX;
       slot.py = y + (Math.random() - 0.3) * spreadY;
       slot.pz = z + (Math.random() - 0.5) * spreadZ;
       slot.vx = Math.cos(angle) * spread + impactDirX * 2.5;
-      slot.vy = 3.2 + Math.random() * 4.6 + tier * 0.32;
+      slot.vy = 3.2 + Math.random() * 4.2 + Math.min(8, tier) * 0.25;
       slot.vz = Math.sin(angle) * spread + impactDirZ * 2.5;
       slot.rx = Math.random() * Math.PI;
       slot.ry = Math.random() * Math.PI;
@@ -1139,17 +1214,20 @@ export class SmashWorld {
       slot.vrx = (Math.random() - 0.5) * 14;
       slot.vry = (Math.random() - 0.5) * 14;
       slot.vrz = (Math.random() - 0.5) * 14;
-      slot.scale = 0.65 + Math.random() * 0.85 + (tier >= 4 ? 0.3 : 0);
+      slot.scale = 0.65 + Math.random() * 0.8 + (tier >= 4 ? 0.25 : 0);
 
       const useAccent = i % 3 === 0 && accentHex;
       const chosenHex = useAccent ? accentHex! : colorHex;
-      slot.colorHex = chosenHex;
-      if (this.debrisMesh) {
-        _color.set(chosenHex);
-        this.debrisMesh.setColorAt(idx, _color);
+      if (slot.colorHex !== chosenHex) {
+        slot.colorHex = chosenHex;
+        if (this.debrisMesh) {
+          _color.set(chosenHex);
+          this.debrisMesh.setColorAt(idx, _color);
+          colorChanged = true;
+        }
       }
     }
-    if (this.debrisMesh?.instanceColor) {
+    if (colorChanged && this.debrisMesh?.instanceColor) {
       this.debrisMesh.instanceColor.needsUpdate = true;
     }
   }
@@ -1393,10 +1471,35 @@ export class SmashWorld {
       this.targetCameraYaw -= clampedDelta * 0.0024;
     };
 
+    const handleVisibilityChange = () => {
+      handleClearKeys();
+      // iPad Safari can evict offscreen half-float PMREM textures and suspend/interrupt audio when backgrounded
+      if (document.visibilityState === 'visible') {
+        this.audio.resumeIfNeeded();
+        if (this.renderer) {
+          this.rebuildEnvironment();
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
+    };
+
+    const handleWebGLContextLost = (e: Event) => {
+      e.preventDefault();
+      handleClearKeys();
+    };
+
+    const handleWebGLContextRestored = () => {
+      if (!this.renderer || this.disposed) return;
+      this.rebuildEnvironment();
+      this.renderer.shadowMap.needsUpdate = true;
+    };
+
     window.addEventListener('keydown', handleKeyDown, { passive: false });
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleClearKeys);
-    document.addEventListener('visibilitychange', handleClearKeys);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    this.domElement.addEventListener('webglcontextlost', handleWebGLContextLost, false);
+    this.domElement.addEventListener('webglcontextrestored', handleWebGLContextRestored, false);
     this.domElement.addEventListener('pointerdown', handleCanvasPointerDown);
     this.domElement.addEventListener('pointermove', handleCanvasPointerMove);
     this.domElement.addEventListener('pointerup', handleCanvasPointerUp);
@@ -1413,7 +1516,9 @@ export class SmashWorld {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleClearKeys);
-      document.removeEventListener('visibilitychange', handleClearKeys);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      this.domElement.removeEventListener('webglcontextlost', handleWebGLContextLost, false);
+      this.domElement.removeEventListener('webglcontextrestored', handleWebGLContextRestored, false);
       this.domElement.removeEventListener('pointerdown', handleCanvasPointerDown);
       this.domElement.removeEventListener('pointermove', handleCanvasPointerMove);
       this.domElement.removeEventListener('pointerup', handleCanvasPointerUp);
@@ -1716,6 +1821,7 @@ export class SmashWorld {
         this.saveState.playerPos.z + this.dashDirZ * 1.45 * levelInfo.characterScale,
         0.75,
         this.equippedWeapon.id === 'flamethrower' || this.equippedWeapon.id === 'rocket_launcher',
+        true,
       );
     }
   }
@@ -1727,6 +1833,11 @@ export class SmashWorld {
     text: string,
     kind: FloatingCue['kind'],
   ): void {
+    // Throttle rapid minor XP cues during big multi-smash bursts to avoid React re-render storms
+    if (kind === 'xp') {
+      if (this.cuesInWindow >= (this.isTouchMode ? 2 : 3)) return;
+      this.cuesInWindow += 1;
+    }
     this.camera.updateMatrixWorld();
     _proj.set(worldX, worldY, worldZ).project(this.camera);
     if (_proj.z < -1 || _proj.z > 1) return;
@@ -1820,6 +1931,15 @@ export class SmashWorld {
       this.trauma = Math.max(0, this.trauma - dt * 1.8);
     }
 
+    this.chaosBurstsThisFrame = 0;
+    this.chaosBurstCooldown = Math.max(0, this.chaosBurstCooldown - dt);
+    this.hitstopCooldown = Math.max(0, this.hitstopCooldown - dt);
+    this.cueWindowTimer += dt;
+    if (this.cueWindowTimer >= 0.16) {
+      this.cueWindowTimer = 0;
+      this.cuesInWindow = 0;
+    }
+
     this.updateDebris(dt);
     this.updateSmashRing(dt);
     this.updateChaosPools(dt);
@@ -1857,12 +1977,36 @@ export class SmashWorld {
     this.cameraPitch = THREE.MathUtils.damp(this.cameraPitch, this.targetCameraPitch, 14, dt);
     const prevZoom = this.cameraZoom;
     this.cameraZoom = THREE.MathUtils.damp(this.cameraZoom, this.targetCameraZoom, 12, dt);
-    this.domElement.dataset.yaw = this.cameraYaw.toFixed(2);
-    this.domElement.dataset.zoom = this.cameraZoom.toFixed(2);
-    this.domElement.dataset.view = this.viewMode;
-    this.domElement.dataset.weapon = this.equippedWeapon.id;
-    this.domElement.dataset.x = this.saveState.playerPos.x.toFixed(2);
-    this.domElement.dataset.z = this.saveState.playerPos.z.toFixed(2);
+
+    // Update DOM dataset only when formatted values actually change to avoid 60Hz style dirtying on Safari/iPad
+    const dsYaw = this.cameraYaw.toFixed(2);
+    const dsZoom = this.cameraZoom.toFixed(2);
+    const dsX = this.saveState.playerPos.x.toFixed(2);
+    const dsZ = this.saveState.playerPos.z.toFixed(2);
+    if (this.lastDatasetCache.yaw !== dsYaw) {
+      this.lastDatasetCache.yaw = dsYaw;
+      this.domElement.dataset.yaw = dsYaw;
+    }
+    if (this.lastDatasetCache.zoom !== dsZoom) {
+      this.lastDatasetCache.zoom = dsZoom;
+      this.domElement.dataset.zoom = dsZoom;
+    }
+    if (this.lastDatasetCache.view !== this.viewMode) {
+      this.lastDatasetCache.view = this.viewMode;
+      this.domElement.dataset.view = this.viewMode;
+    }
+    if (this.lastDatasetCache.weapon !== this.equippedWeapon.id) {
+      this.lastDatasetCache.weapon = this.equippedWeapon.id;
+      this.domElement.dataset.weapon = this.equippedWeapon.id;
+    }
+    if (this.lastDatasetCache.x !== dsX) {
+      this.lastDatasetCache.x = dsX;
+      this.domElement.dataset.x = dsX;
+    }
+    if (this.lastDatasetCache.z !== dsZ) {
+      this.lastDatasetCache.z = dsZ;
+      this.domElement.dataset.z = dsZ;
+    }
     if (Math.abs(prevZoom - this.cameraZoom) > 0.01) {
       this.callbacks.onCameraChange?.(this.viewMode, this.cameraZoom);
     }
@@ -1924,7 +2068,7 @@ export class SmashWorld {
       this.audio.playLevelUp();
       const newInfo = getLevelInfo(newLevel);
       const newWeapon = getWeaponForLevel(newLevel);
-      this.emitChaosImpact(nextX, 1.0, nextZ, 1.6, true);
+      this.emitChaosImpact(nextX, 1.0, nextZ, 1.6, true, true);
       this.callbacks.onBannerEvent({
         kind: 'levelup',
         title: `Livello ${newLevel} — ${newInfo.title}!`,
@@ -2075,8 +2219,11 @@ export class SmashWorld {
             );
             this.audio.playWallBreak(wr.def.isHedge);
             this.swingTimer = Math.max(this.swingTimer, 0.34);
-            this.emitChaosImpact(wr.def.x, wr.def.h * 0.45, wr.def.z, 1.8, true);
-            this.hitstopTimer = 0.05;
+            this.emitChaosImpact(wr.def.x, wr.def.h * 0.45, wr.def.z, 1.8, true, true);
+            if (this.hitstopCooldown <= 0) {
+              this.hitstopTimer = 0.04;
+              this.hitstopCooldown = 0.24;
+            }
             this.trauma = Math.min(1, this.trauma + 0.52);
             this.emitProjectedCue(
               wr.def.x,
@@ -2154,15 +2301,20 @@ export class SmashWorld {
               pr.def.x,
               Math.max(0.35, pr.def.y + pr.def.height * 0.45),
               pr.def.z,
-              0.72 + pr.def.tier * 0.14,
-              pr.def.tier >= 3 || this.equippedWeapon.level >= 5,
+              0.72 + pr.def.tier * 0.12,
+              pr.def.tier >= 5,
+              false,
             );
 
             this.squashX = 1.18;
             this.squashY = 0.84;
-            if (pr.def.tier >= 3 || this.equippedWeapon.level >= 5) {
-              this.hitstopTimer = pr.def.tier >= 6 ? 0.048 : 0.028;
-              this.trauma = Math.min(1, this.trauma + (pr.def.tier >= 6 ? 0.48 : 0.25));
+            // Gate hitstop by prop tier and cooldown so high-level weapons never chain-freeze every prop break
+            if (pr.def.tier >= 6 && this.hitstopCooldown <= 0) {
+              this.hitstopTimer = 0.036;
+              this.hitstopCooldown = 0.26;
+              this.trauma = Math.min(1, this.trauma + 0.36);
+            } else if (pr.def.tier >= 3) {
+              this.trauma = Math.min(1, this.trauma + 0.14);
             }
 
             this.emitProjectedCue(
@@ -2367,12 +2519,15 @@ export class SmashWorld {
                 (nr.z - nextZ) / dirLen,
               );
               this.swingTimer = Math.max(this.swingTimer, 0.34);
-              this.emitChaosImpact(nr.x, 0.9 * nr.def.scale, nr.z, 1.65, true);
+              this.emitChaosImpact(nr.x, 0.9 * nr.def.scale, nr.z, 1.65, true, true);
               // Joyful synthesized fanfare ("tarattatataaaa")!
               this.audio.playNpcFanfare(nr.def.tier);
               this.squashX = 1.22;
               this.squashY = 0.8;
-              this.hitstopTimer = 0.045;
+              if (this.hitstopCooldown <= 0) {
+                this.hitstopTimer = 0.04;
+                this.hitstopCooldown = 0.24;
+              }
               this.trauma = Math.min(1, this.trauma + 0.4);
               this.emitProjectedCue(
                 nr.x,
@@ -2426,6 +2581,7 @@ export class SmashWorld {
       -0.04,
       Math.round(nextZ / ROOM_SIZE) * ROOM_SIZE,
     );
+    this.updateRoomVisibility(nextX, nextZ);
 
     this.playerRig.root.position.set(nextX, 0, nextZ);
     this.playerRig.root.rotation.y = this.saveState.playerRotY;
@@ -2534,17 +2690,20 @@ export class SmashWorld {
 
     this.keyLight.position.set(px + 14, 26, pz + 16);
     this.keyLight.target.position.set(px, 0, pz);
+    this.keyLight.target.updateMatrixWorld();
   }
 
   private updateDebris(dt: number): void {
+    if (this.activeDebrisCount <= 0) return;
     let anyUpdated = false;
-    for (let i = 0; i < this.MAX_DEBRIS; i++) {
+    for (let i = 0; i < this.maxDebris; i++) {
       const s = this.debrisPool[i];
       if (!s.active) continue;
       anyUpdated = true;
       s.age += dt;
       if (s.age >= s.maxAge) {
         s.active = false;
+        this.activeDebrisCount = Math.max(0, this.activeDebrisCount - 1);
         if (this.debrisMesh) {
           _scale.set(0, 0, 0);
           _mat4.makeScale(0, 0, 0);
@@ -2872,6 +3031,9 @@ export class SmashWorld {
       }
     });
 
+    this.envRenderTarget?.dispose();
+    this.envRenderTarget = null;
+    this.scene.environment = null;
     this.renderer?.dispose();
     if (this.domElement.parentNode === this.container) {
       this.container.removeChild(this.domElement);
