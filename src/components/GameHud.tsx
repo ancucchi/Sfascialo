@@ -112,10 +112,10 @@ export const GameHud: React.FC<GameHudProps> = ({
       ))}
 
       {/* Top Row */}
-      <div className="flex items-start justify-between p-2.5 sm:p-4 md:p-5 gap-2 sm:gap-4">
+      <div className="flex items-start justify-between p-2.5 sm:p-4 md:p-5 gap-2 sm:gap-3 lg:gap-4">
         {/* Top-Left Power & Current Room Cluster */}
         <div
-          className="pointer-events-auto rounded-xl px-3 py-2 sm:px-4 sm:py-3 shadow-sm border border-slate-900/10 min-w-0 flex-1 max-w-[196px] sm:flex-none sm:min-w-[245px] sm:max-w-[330px]"
+          className="pointer-events-auto rounded-xl px-3 py-2 sm:px-4 sm:py-3 shadow-sm border border-slate-900/10 min-w-0 flex-1 max-w-[196px] sm:max-w-[330px] lg:flex-none lg:min-w-[245px]"
           style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
         >
           <div className="flex items-baseline justify-between gap-2">
@@ -171,7 +171,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </span>
             </div>
             <span
-              className={`hidden sm:inline text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+              className={`hidden md:inline text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                 hud.isWeaponSparkling
                   ? 'text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded'
                   : 'text-slate-500'
@@ -190,15 +190,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
 
         {/* Top-Right Utility Controls & Clickable Destroyed Counter Badge */}
-        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 max-w-[164px] sm:max-w-none pointer-events-auto shrink-0">
-          {saveIndicator && (
-            <span
-              className="text-xs font-semibold text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-900/10"
-              style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
-            >
-              Salvato
-            </span>
-          )}
+        <div className="min-w-0 flex flex-col items-end gap-1.5 sm:gap-2 max-w-[164px] sm:max-w-none pointer-events-auto shrink-0 lg:flex-row lg:items-center">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
 
           <button
             type="button"
@@ -264,7 +257,17 @@ export const GameHud: React.FC<GameHudProps> = ({
             <MapIcon className="w-4 h-4 text-orange-600" />
             <span>Mappa</span>
           </button>
+          </div>
 
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+          {saveIndicator && (
+            <span
+              className="text-xs font-semibold text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-900/10 shrink-0"
+              style={{ backgroundColor: 'rgba(255, 252, 247, 0.94)' }}
+            >
+              Salvato
+            </span>
+          )}
           <button
             type="button"
             tabIndex={-1}
@@ -313,6 +316,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           >
             <Pause className="w-4 h-4" />
           </button>
+          </div>
         </div>
       </div>
 
